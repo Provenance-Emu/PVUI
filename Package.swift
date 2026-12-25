@@ -1,7 +1,16 @@
 // swift-tools-version: 6.0
 // The swift-tools-version declares the minimum version of Swift required to build this package.
 
+import Foundation
 import PackageDescription
+
+// Use the host's pinned checkout in the app workspace and the same revision standalone.
+let libraryManifest = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../PVLibrary/Package.swift")
+let useWorkspaceLibrary = FileManager.default.fileExists(atPath: libraryManifest.path)
+let libraryIdentity = useWorkspaceLibrary ? "PVLibrary" : "PVLibraryKit"
+let libraryDependency: Package.Dependency = useWorkspaceLibrary
+    ? .package(path: "../PVLibrary")
+    : .package(url: "https://github.com/Provenance-Emu/PVLibraryKit.git", revision: "1ad13f995f2eb4352fb473d4b96f7899034d29d0")
 
 let USE_DISPLAY_LINK = false
 
@@ -34,7 +43,7 @@ let package = Package(
         .package(url: "https://github.com/Provenance-Emu/PVHelp.git", from: "1.0.3"),
         .package(url: "https://github.com/Provenance-Emu/PVCoreDiscovery.git", revision: "1b721fcb8e93f504f6387d4913c9d8afab8c174a"),
         .package(url: "https://github.com/Provenance-Emu/PVArchiveKit.git", revision: "5a288c6228f7e46ba1e9ab6621db1b589670d7a0"),
-        .package(path: "../PVLibrary"),
+        libraryDependency,
         /// Direct dependency so `PVUIBase` can `import PVSystems` (`SystemIdentifier` cheat lookup helpers).
         .package(url: "https://github.com/Provenance-Emu/PVSystems.git", from: "1.0.5"),
         .package(url: "https://github.com/Provenance-Emu/PVLookup.git", from: "1.2.3"),
@@ -55,7 +64,7 @@ let package = Package(
         /// `RcheevosHash` (console-aware ROM hashing) lives in PVRcheevos and is used
         /// by `PVEmulatorViewController+Achievements.swift` as the fallback when the
         /// stored file MD5 doesn't match the RA database (CD-based systems).
-        .package(path: "../External/Reachability.swift"),
+        .package(path: "External/Reachability.swift"),
         //.package(url: "https://github.com/ashleymills/Reachability.swift.git", from: "5.2.4"),
         .package(url: "https://github.com/RxSwiftCommunity/RxDataSources.git", from: "5.0.2"),
         .package(url: "https://github.com/jdg/MBProgressHUD.git", from: "1.2.0"),
@@ -63,9 +72,9 @@ let package = Package(
         /// https://github.com/DimaRU/BuildEnvironment
         .package(url: "https://github.com/DimaRU/BuildEnvironment.git", from: "1.0.0"),
 //        .package(path: "../PackageBuildInfo")
-        /// Upstream DimaRU/PackageBuildInfo — vendored at ../External/PackageBuildInfo (Swift tool; git stderr discarded).
+        /// Upstream DimaRU/PackageBuildInfo — vendored at External/PackageBuildInfo (Swift tool; git stderr discarded).
 //        .package(url: "https://github.com/JoeMatt/PackageBuildInfo", branch: "master"),
-        .package(path: "../External/PackageBuildInfo"),
+        .package(path: "External/PackageBuildInfo"),
         /// Sentry crash reporting. Declared here so the `#if canImport(Sentry)` blocks in
         /// `PVSwiftUI/App Delegate/Bootstrap/` compile against the real SDK in EVERY
         /// configuration — previously the module was only visible in CI archive builds
@@ -152,8 +161,8 @@ let package = Package(
                 "PVFeatureFlags",
                 .product(name: "PVHelp", package: "PVHelp"),
                 .product(name: "PVArchiving", package: "PVArchiveKit"),
-                "PVLibrary",
-                .product(name: "PVMediaCache", package: "PVLibrary"),
+                .product(name: "PVLibrary", package: libraryIdentity),
+                .product(name: "PVMediaCache", package: libraryIdentity),
                 .product(name: "PVPrimitives", package: "PVCoreSDK"),
                 "PVLogging",
                 .product(name: "PVAppIntents", package: "PVAppExtensions", condition: .when(platforms: [.iOS, .tvOS, .macOS, .macCatalyst, .visionOS])),
@@ -249,7 +258,7 @@ let package = Package(
                 .product(name: "PVEmulatorCore", package: "PVCoreSDK"),
                 .product(name: "PVSupport", package: "PVCoreSDK"),
                 .product(name: "PVShaders", package: "PVCoreSDK"),
-                "PVLibrary",
+                .product(name: "PVLibrary", package: libraryIdentity),
                 "PVThemes",
                 .product(name: "PVWebServerHost", package: "PVLibraryServices"),
                 "MBProgressHUD",
@@ -309,7 +318,7 @@ let package = Package(
                 .product(name: "PVSettings", package: "PVCoreSDK"),
                 .product(name: "PVSupport", package: "PVCoreSDK"),
                 .product(name: "PVShaders", package: "PVCoreSDK"),
-                "PVLibrary",
+                .product(name: "PVLibrary", package: libraryIdentity),
                 "PVThemes",
                 .product(name: "PVHelp", package: "PVHelp"),
                 "MBProgressHUD",
@@ -407,7 +416,7 @@ let package = Package(
         .target(
             name: "PVUI_TV",
             dependencies: [
-                "PVLibrary",
+                .product(name: "PVLibrary", package: libraryIdentity),
                 .product(name: "PVSupport", package: "PVCoreSDK"),
                 "RxDataSources"
 //                .product(name: "Dependencies", package: "swift-dependencies")
