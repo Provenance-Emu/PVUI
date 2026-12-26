@@ -3,6 +3,15 @@ import PVUIBase
 import PVThemes
 
 #if os(iOS)
+/// Use the same scaled height for the dock and the scrolling content behind it.
+struct SystemSelectorMetrics: DynamicProperty {
+    @ScaledMetric(relativeTo: .caption2) private var lineHeight: CGFloat = 16
+
+    var itemHeight: CGFloat { max(34, lineHeight + 4) }
+    var height: CGFloat { max(LibraryLayout.controlHeight, itemHeight + 10) }
+    var clearance: CGFloat { height + LibraryLayout.systemSelectorBottomGap + LibraryLayout.systemSelectorContentGap }
+}
+
 struct FloatingSystemSelectorItem: Identifiable {
     let id: String
     let title: String
@@ -16,6 +25,9 @@ struct FloatingSystemSelector: View {
     @ObservedObject private var themeManager = ThemeManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var metrics = SystemSelectorMetrics()
     private static let edgeFade: CGFloat = 12
     private static let minItemWidth: CGFloat = 48
 
@@ -50,7 +62,7 @@ struct FloatingSystemSelector: View {
                 proxy.scrollTo(selection, anchor: .center)
             }
         }
-        .frame(height: LibraryLayout.controlHeight)
+        .frame(height: metrics.height)
         .libraryDockChrome()
         .padding(.horizontal, LibraryLayout.chromeHorizontalInset)
         .accessibilityElement(children: .contain)
@@ -64,9 +76,11 @@ struct FloatingSystemSelector: View {
             selection = item.id
         } label: {
             VStack(spacing: 1) {
-                item.icon.resizable().renderingMode(.template).scaledToFit()
-                    .frame(width: 25, height: 18)
-                    .foregroundStyle(isSelected ? Color.retroBlue : textColor.opacity(0.65))
+                if typeSize <= .large {
+                    item.icon.resizable().renderingMode(.template).scaledToFit()
+                        .frame(width: 25, height: 18)
+                        .foregroundStyle(isSelected ? Color.retroBlue : textColor.opacity(0.65))
+                }
                 // Semibold in both states so selecting a system never changes the item's width.
                 Text(item.title)
                     .font(.caption2.weight(.semibold))
@@ -76,7 +90,7 @@ struct FloatingSystemSelector: View {
             }
             .padding(.horizontal, 7)
             .frame(minWidth: Self.minItemWidth)
-            .frame(height: 34)
+            .frame(height: metrics.itemHeight)
             .background {
                 if isSelected {
                     RoundedRectangle(cornerRadius: 8)
@@ -84,7 +98,7 @@ struct FloatingSystemSelector: View {
                         .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(LibraryLayout.chromeBorder) }
                 }
             }
-            .frame(height: LibraryLayout.controlHeight)
+            .frame(height: metrics.height)
             .contentShape(Rectangle())
         }
         .controllerButtonStyle(.plain)

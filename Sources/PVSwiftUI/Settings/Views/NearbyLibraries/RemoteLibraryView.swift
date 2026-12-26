@@ -27,6 +27,7 @@ struct RemoteLibraryView: View {
     @Environment(\.libraryBottomSafeAreaInset) private var bottomSafeAreaInset
     @ObservedObject private var themeManager = ThemeManager.shared
     @State private var selectedTab = Self.allTab
+    private var selectorMetrics = SystemSelectorMetrics()
     @State private var tabs: [RemoteSystemTab] = []
     @State private var downloadSelection: RemoteLibraryItem?
 
@@ -66,7 +67,7 @@ struct RemoteLibraryView: View {
         let sections = model.sections
         let bySystem = Dictionary(uniqueKeysWithValues: sections.map { ($0.system.rawValue, $0.items) })
         let all = model.allItems
-        let clearance = LibraryLayout.systemSelectorClearance + bottomSafeAreaInset
+        let clearance = selectorMetrics.clearance + bottomSafeAreaInset
         return VStack(spacing: 0) {
             header(gameCount: all.count)
             TabView(selection: $selectedTab) {
