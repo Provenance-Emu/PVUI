@@ -57,67 +57,25 @@ struct ControllerSettingsView: View {
 
     /// Keyboard mapping documentation
     private let keyboardMappingDocs = """
-    # 🎮 Keyboard Controls
+    # Keyboard Controls
 
-    ```
-    ┌───────────────────────────────────┐
-    │       KEYBOARD MAPPING GUIDE      │
-    └───────────────────────────────────┘
-    ```
+    Choose **Keyboard Mapping** to select a control, then press and release a physical key.
 
-    ## 🕹️ Main Controls
-
-    | Key(s) | Function |
-    |:------:|:---------|
-    | `W A S D` | 🎮 D-Pad / Left Stick |
-    | `↑ ← ↓ →` | 🎮 D-Pad / Right Stick |
-    | `Space/Return` | 🔵 A Button |
-    | `F/Esc` | 🔴 B Button |
-    | `Q` | 🟡 X Button |
-    | `E` | 🟢 Y Button |
-
-    ## 🛡️ Shoulder Controls
-
-    ```
-    ┌───────┐ ╭─────────╮ ┌───┐
-    │  Tab  │-│SHOULDERS│-│ R │  ◀── L1/R1
-    │L-Shift│-│TRIGGERS │-│ V │  ◀── L2/R2
-    └───────┘ ╰─────────╯ └───┘
-    ```
-
-    ## 🎯 Special Buttons
-
-    | Button | Key | Description |
-    |:------:|:---:|:-----------|
-    | `~` | Tilde | 📱 Menu |
-    | `1/U` | One/U | ⚙️ Options |
-    | `X` | X | 🕹️ L3 (Left Stick) |
-    | `C` | C | 🕹️ R3 (Right Stick) |
-
-    ## 🎮 Right Stick Controls
-
-    ```
-    ╭───────────╮
-    │     O     │  ◀── Up
-    │  [ K L ]  │  ◀── Left/Right
-    │     -     │  ◀── Down
-    ╰───────────╯
-    ```
-
-    ## ⚡ Quick Actions
-
-    | Key | Action |
-    |:---:|:-------|
-    | `/` | Select |
-    | `R-Shift` | Start |
-
-    > 💡 **Pro Tip**: Use the arrow keys for precise D-pad control and WASD for analog stick movement.
-
-    ```
-    ┌──────────────────────────────────────┐
-    │ HAPPY GAMING! 👾 PRESS START TO PLAY │
-    └──────────────────────────────────────┘
-    ```
+    | Default keys | Control |
+    |:---|:---|
+    | Arrow keys | D-pad |
+    | W A S D | Left stick |
+    | I J K L | Right stick |
+    | X or Space / Z or F | A / B |
+    | Q / E | X / Y |
+    | Tab / R | L1 / R1 |
+    | Left Shift / V | L2 / R2 |
+    | C / B | L3 / R3 |
+    | Return or Right Shift / Slash | Start / Select |
+    | Backtick / U | Menu / Options |
+    | 0–9 or numeric keypad | Console keypad |
+    | Comma or keypad * | Star / Clear |
+    | Period or keypad Enter | Pound / Enter |
     """
 
     /// Helper to get player's controller
@@ -156,6 +114,7 @@ struct ControllerSettingsView: View {
         if controller.microGamepad != nil { return "appletv.remote.gen4.fill" }
         #endif
 
+        if controller === controllerManager.keyboardController { return "keyboard" }
         if controller.extendedGamepad != nil { return "gamecontroller.fill" }
         if controller.microGamepad != nil { return "gamecontroller" }
 
@@ -434,6 +393,11 @@ struct ControllerSettingsView: View {
 
             // MARK: - Help & Guides (keyboard info collapsed into sub-navigation)
             Section {
+                #if os(iOS)
+                ControllerNavigationLink(destination: KeyboardMappingView()) {
+                    Label("Keyboard Mapping", systemImage: "keyboard")
+                }
+                #endif
                 ControllerNavigationLink(destination: KeyboardControlsGuideView(keyboardMappingDocs: keyboardMappingDocs, accentColor: accentColor)) {
                     Label("Keyboard Controls", systemImage: "keyboard")
                         .tvOSRowInset()
@@ -493,7 +457,7 @@ struct ControllerSettingsView: View {
                 PVAlertAction(controllerDisplayName(for: controller)) {
                     guard let player else { return }
                     withAnimation {
-                        controllerManager.setController(controller, toPlayer: player)
+                        controllerManager.assignFromSettings(controller, toPlayer: player)
                     }
                 }
             }
@@ -505,7 +469,7 @@ struct ControllerSettingsView: View {
                     PVAlertAction("Not Playing", role: .destructive) {
                         guard let player else { return }
                         withAnimation {
-                            controllerManager.setController(nil, toPlayer: player)
+                            controllerManager.assignFromSettings(nil, toPlayer: player)
                         }
                     },
                     .cancel { selectedPlayer = nil }
@@ -915,7 +879,20 @@ struct ButtonRemappingView: View {
         #endif
     }
 
+    @ViewBuilder
     var body: some View {
+        #if os(iOS)
+        if controller === PVControllerManager.shared.keyboardController {
+            KeyboardMappingView()
+        } else {
+            gamepadRemapping
+        }
+        #else
+        gamepadRemapping
+        #endif
+    }
+
+    private var gamepadRemapping: some View {
         List {
             // MARK: Profiles section
             Section {

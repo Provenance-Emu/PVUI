@@ -1703,19 +1703,30 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
         commandBuffer.commit()
     }
 
-    /// Redraws the last frame while emulation is paused, so filter previews and
-    /// parameter edits show up without unpausing.
+    private var pausedDrawScheduled = false
+    private var drawingPausedFrame = false
+
+    private var needsPausedPresentation: Bool {
+        isPaused || emulatorCore?.skipEmulationLoop == true || emulatorCore?.isEmulationPaused == true
+    }
+
+    /// Present the last texture through MTKView so each preview gets a fresh drawable.
+    /// Coalesce layout, scene adoption and shader readiness without recursively drawing.
     public func redrawPausedFrame() {
-        #if os(iOS) || os(tvOS)
-        // The pause menu can park the core without pausing the renderer. A
-        // restored TV can finish loading after the preview has been cleared.
-        let coreParked = emulatorCore?.skipEmulationLoop == true
-            && UIApplication.shared.applicationState == .active
-        #else
-        let coreParked = false
-        #endif
-        guard isPaused || coreParked, let mtlView, inputTexture != nil else { return }
-        directRender(in: mtlView)
+        guard needsPausedPresentation, !pausedDrawScheduled else { return }
+        pausedDrawScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.pausedDrawScheduled = false
+            #if !os(macOS)
+            guard UIApplication.shared.applicationState == .active else { return }
+            #endif
+            guard self.needsPausedPresentation, let view = self.mtlView, view.window != nil,
+                  self.inputTexture != nil, self.presentsCoreFrames else { return }
+            self.drawingPausedFrame = true
+            defer { self.drawingPausedFrame = false }
+            view.draw()
+        }
     }
 
     /// - Parameter outputSize: size of the picture rect the filter draws into
@@ -1836,6 +1847,10 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
             return
         }
         #endif
+        if drawingPausedFrame {
+            directRender(in: view)
+            return
+        }
         guard let emulatorCore = emulatorCore, !isPaused else {
             return
         }

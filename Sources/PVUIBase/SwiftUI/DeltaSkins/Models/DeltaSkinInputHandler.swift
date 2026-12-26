@@ -1483,6 +1483,27 @@ open class DeltaSkinInputHandler: ObservableObject {
 
     // MARK: - Direct core input
 
+    var hasConsoleKeypad: Bool {
+        currentSystemIdentifier == .ColecoVision || currentSystemIdentifier == .Intellivision
+    }
+
+    /// Capture the original player and responder so reassignment releases the right key.
+    @MainActor
+    func pressKeyboardKeypad(_ action: KeyboardControllerAction, player: Int) -> (() -> Void)? {
+        guard let core = emulatorCore, let token = action.keypadToken(intellivision: currentSystemIdentifier == .Intellivision) else { return nil }
+        if currentSystemIdentifier == .ColecoVision, let responder = core as? PVColecoVisionSystemResponderClient {
+            let button = PVColecoVisionButton(token)
+            responder.didPush(button, forPlayer: player)
+            return { [weak core] in (core as? PVColecoVisionSystemResponderClient)?.didRelease(button, forPlayer: player) }
+        }
+        if currentSystemIdentifier == .Intellivision, let responder = core as? PVIntellivisionSystemResponderClient {
+            let button = PVIntellivisionButton(token)
+            responder.didPush(button, forPlayer: player)
+            return { [weak core] in (core as? PVIntellivisionSystemResponderClient)?.didRelease(button, forPlayer: player) }
+        }
+        return nil
+    }
+
     /// Sends a gameplay token (e.g. "start", "select") to the core through the same per-system
     /// mapping as an on-screen button, without the frontend handling `buttonPressed` adds:
     /// no auto-unpause, turbo or function buttons. Used for hardware keyboard Start/Select.

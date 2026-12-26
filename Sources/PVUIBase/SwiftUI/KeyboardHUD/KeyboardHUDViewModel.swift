@@ -23,8 +23,7 @@
 // keypress becomes gameplay input. A second consumer assigning that slot would
 // either silently replace the gameplay handler (input dies) or, if "restored"
 // later from a stale reference, revive a closure bound to a virtual controller
-// PVControllerManager no longer tracks (see the extensive warning on
-// `KeyboardMappingView.abortCaptureForHardwareChange`). Polling
+// PVControllerManager no longer tracks. Polling
 // `GCKeyboardInput.button(forKeyCode:)?.isPressed` sidesteps that hazard
 // entirely: it reads hardware state without touching any shared handler slot,
 // so there is nothing to hijack and nothing to restore.
@@ -370,6 +369,7 @@ private extension KeyboardControllerAction {
         case .dpadRight: return .dpadRight
         case .leftStickUp, .leftStickDown, .leftStickLeft, .leftStickRight,
              .rightStickUp, .rightStickDown, .rightStickLeft, .rightStickRight,
+             .pad0, .pad1, .pad2, .pad3, .pad4, .pad5, .pad6, .pad7, .pad8, .pad9, .padStar, .padHash,
              .start, .select:
             return nil
         }
