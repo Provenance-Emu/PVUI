@@ -16,8 +16,6 @@ enum LibraryLayout {
     static let systemSelectorBottomGap: CGFloat = 4
     /// Space kept between the last scrollable row and the selector.
     static let systemSelectorContentGap: CGFloat = 6
-    /// Room for the selector and a small gap below the last scrollable row.
-    static let systemSelectorClearance = controlHeight + systemSelectorBottomGap + systemSelectorContentGap
     static let chromeBorder = RetroPauseChrome.chromeBorder
     /// Corner radius shared by the controls docked at the bottom of a library page.
     static let dockCornerRadius = RetroPauseChrome.chromeCornerRadius

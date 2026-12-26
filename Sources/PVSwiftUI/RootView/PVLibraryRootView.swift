@@ -2,6 +2,7 @@ import PVLiveContainer
 import SwiftUI
 import Combine
 import RealmSwift
+import PVRealm
 import UniformTypeIdentifiers
 import PVFeatureFlags
 import PVLibrary
@@ -648,8 +649,12 @@ private struct LibraryHeader: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     #if os(iOS)
+    @ObservedResults(PVSystem.self, filter: LibraryConsoleQuery.filter,
+                     sortDescriptor: SortDescriptor(keyPath: #keyPath(PVSystem.name), ascending: true))
+    private var consoles: Results<PVSystem>
+
     private var systemItems: [FloatingSystemSelectorItem] {
-        var systems: [FloatingSystemSelectorItem] = navigation.gameLibrary.activeSystems.map { system in
+        var systems = Array(consoles).map { system in
             FloatingSystemSelectorItem(id: system.identifier, title: system.shortName,
                                        icon: Image(system.iconName, bundle: PVUIBase.BundleLoader.myBundle))
         }

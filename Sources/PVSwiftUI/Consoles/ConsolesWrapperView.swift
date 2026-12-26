@@ -54,6 +54,16 @@ class ConsolesWrapperViewDelegate: ObservableObject {
     }
 }
 
+/// Keep the page list and header on the same live Realm query, including simulator fixtures.
+enum LibraryConsoleQuery {
+    static var filter: NSPredicate? {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-PVShowEmptySystems") { return nil }
+        #endif
+        return NSPredicate(format: "games.@count > 0")
+    }
+}
+
 @available(iOS 14, tvOS 14, *)
 struct ConsolesWrapperView: SwiftUI.View {
     @Environment(\.libraryBottomSafeAreaInset) private var bottomSafeAreaInset
@@ -80,9 +90,13 @@ struct ConsolesWrapperView: SwiftUI.View {
 
     @AppStorage("showFeatureFlagsDebug") private var showFeatureFlagsDebug = false
 
-    @State private var showEmptySystems: Bool
+    #if os(iOS)
+    private var selectorMetrics = SystemSelectorMetrics()
+    #endif
     @State private var gameInfoState: GameInfoState?
-    @ObservedResults(PVSystem.self) private var consoles: Results<PVSystem>
+    @ObservedResults(PVSystem.self, filter: LibraryConsoleQuery.filter,
+                     sortDescriptor: SortDescriptor(keyPath: #keyPath(PVSystem.name), ascending: true))
+    private var consoles: Results<PVSystem>
     @ObservedObject private var themeManager = ThemeManager.shared
 
     /// Track if view is currently visible
@@ -124,16 +138,6 @@ struct ConsolesWrapperView: SwiftUI.View {
         self.delegate = consolesWrapperViewDelegate
         self.viewModel = viewModel
         self.rootDelegate = rootDelegate
-
-        #if targetEnvironment(simulator)
-        _showEmptySystems = State(initialValue: ProcessInfo.processInfo.arguments.contains("-PVShowEmptySystems"))
-        #else
-        _showEmptySystems = State(initialValue: false)
-        #endif
-
-        // Set the filter for consoles based on showEmptySystems
-        let filter = showEmptySystems ? nil : NSPredicate(format: "games.@count > 0")
-        _consoles = ObservedResults(PVSystem.self, filter: filter, sortDescriptor: SortDescriptor(keyPath: #keyPath(PVSystem.name), ascending: true))
     }
 
     // MARK: - Body
@@ -521,7 +525,7 @@ struct ConsolesWrapperView: SwiftUI.View {
 
     #if os(iOS)
     private var floatingSelectorClearance: CGFloat {
-        LibraryLayout.usesCompactPhoneChrome(verticalSizeClass) ? LibraryLayout.systemSelectorClearance + bottomSafeAreaInset : 0
+        LibraryLayout.usesCompactPhoneChrome(verticalSizeClass) ? selectorMetrics.clearance + bottomSafeAreaInset : 0
     }
 
     private var systemSelectorItems: [FloatingSystemSelectorItem] {
