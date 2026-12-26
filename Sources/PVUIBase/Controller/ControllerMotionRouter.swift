@@ -46,6 +46,8 @@ final class ControllerMotionRouter {
     /// Display refreshes until the core is next asked which grip the game is tilted in. The
     /// answer changes when the game finishes booting and when its controller layout changes.
     private var gripCheckCountdown = 0
+    private var tiltSensitivity = WiiTiltFilter.defaultSensitivity
+    private var tiltInverted = false
     private var tiltFilters: [Int: WiiTiltFilter] = [:]
     #if os(iOS)
     private let deviceMotion = CMMotionManager()
@@ -131,7 +133,7 @@ final class ControllerMotionRouter {
             if tiltMode != .off {
                 let gravity = motion.hasGravityAndUserAcceleration
                     ? SIMD3(motion.gravity.x, motion.gravity.y, motion.gravity.z) : acceleration
-                var filter = tiltFilters[player] ?? WiiTiltFilter()
+                var filter = tiltFilters[player] ?? makeTiltFilter()
                 let axes = filter.update(gravity: gravity, mode: tiltMode)
                 tiltFilters[player] = filter
                 core.setTilt?(axes, forPlayer: player - 1)
@@ -181,7 +183,7 @@ final class ControllerMotionRouter {
         guard let gravity = deviceMotion.deviceMotion?.gravity else { return }
         let padGravity = WiiTiltFilter.padGravity(
             deviceGravity: SIMD3(gravity.x, gravity.y, gravity.z), screen: Self.screenOrientation(of: host))
-        var filter = deviceTiltFilter ?? WiiTiltFilter()
+        var filter = deviceTiltFilter ?? makeTiltFilter()
         let axes = filter.update(gravity: padGravity, mode: tiltMode)
         deviceTiltFilter = filter
         core.setTilt?(axes, forPlayer: Self.devicePlayer - 1)
@@ -214,6 +216,10 @@ final class ControllerMotionRouter {
         return SIMD3(motion.acceleration.x, motion.acceleration.y, motion.acceleration.z)
     }
 
+    private func makeTiltFilter() -> WiiTiltFilter {
+        WiiTiltFilter(sensitivity: tiltSensitivity, isInverted: tiltInverted)
+    }
+
     private func activateSensorsIfNeeded(_ motion: GCMotion, on pad: GCController) {
         guard motion.sensorsRequireManualActivation, !motion.sensorsActive else { return }
         motion.sensorsActive = true
@@ -230,6 +236,17 @@ final class ControllerMotionRouter {
         }
         shakeEnabled = settings.shakeEnabled
         configuredTilt = settings.wiiTilt
+        tiltSensitivity = settings.wiiTiltSensitivity
+        tiltInverted = settings.wiiTiltInvert
+        // Filters in use keep their smoothed gravity, so a change shows without a jump to level.
+        for player in Array(tiltFilters.keys) {
+            tiltFilters[player]?.sensitivity = tiltSensitivity
+            tiltFilters[player]?.isInverted = tiltInverted
+        }
+        #if os(iOS)
+        deviceTiltFilter?.sensitivity = tiltSensitivity
+        deviceTiltFilter?.isInverted = tiltInverted
+        #endif
         // Ask the core again on the next refresh; `resolveTiltMode` releases what a change needs.
         gripCheckCountdown = 0
     }
