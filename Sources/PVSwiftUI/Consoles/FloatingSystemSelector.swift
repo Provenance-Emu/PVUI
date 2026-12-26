@@ -16,6 +16,8 @@ struct FloatingSystemSelector: View {
     @ObservedObject private var themeManager = ThemeManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     private static let edgeFade: CGFloat = 12
     private static let minItemWidth: CGFloat = 48
 
@@ -64,12 +66,16 @@ struct FloatingSystemSelector: View {
             selection = item.id
         } label: {
             VStack(spacing: 1) {
-                item.icon.resizable().renderingMode(.template).scaledToFit()
-                    .frame(width: 25, height: 18)
-                    .foregroundStyle(isSelected ? Color.retroBlue : textColor.opacity(0.65))
+                if typeSize <= .large {
+                    item.icon.resizable().renderingMode(.template).scaledToFit()
+                        .frame(width: 25, height: 18)
+                        .foregroundStyle(isSelected ? Color.retroBlue : textColor.opacity(0.65))
+                }
                 // Semibold in both states so selecting a system never changes the item's width.
                 Text(item.title)
                     .font(.caption2.weight(.semibold))
+                    // Keep a single line inside the fixed-height dock even at accessibility sizes.
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility3)
                     .lineLimit(1)
                     .fixedSize()
                     .foregroundStyle(textColor.opacity(isSelected ? 1 : 0.82))

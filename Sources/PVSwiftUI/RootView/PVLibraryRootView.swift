@@ -286,11 +286,15 @@ public struct PVLibraryRootView: View {
             GeometryReader { geometry in
                 VStack(spacing: 0) {
                     #if os(iOS) || os(tvOS)
-                    LibraryHeader(viewModel: navigation.viewModel, headerState: navigation.viewModel.headerState, navigation: navigation, servers: contentServerDiscovery.servers) { server in
+                    LibraryHeader(viewModel: navigation.viewModel, headerState: navigation.viewModel.headerState, navigation: navigation,
+                                  selectedServerID: $selectedContentServerID, addServer: { showingContentServers = true },
+                                  servers: contentServerDiscovery.servers) { server in
                         selectedContentServer = server
                         showingContentServers = true
                     }
-                    serverTabs
+                    if !contentLibraries.contentServers.isEmpty {
+                        serverTabs
+                    }
                     #else
                     LibraryHeader(viewModel: navigation.viewModel, headerState: navigation.viewModel.headerState, navigation: navigation)
                     #endif
@@ -635,6 +639,8 @@ private struct LibraryHeader: View {
     @ObservedObject var headerState: LibraryHeaderState
     @ObservedObject var navigation: PVLibraryNavigation
     #if os(iOS) || os(tvOS)
+    @Binding var selectedServerID: String
+    let addServer: () -> Void
     var servers: [DiscoveredContentServer]
     var openServer: (DiscoveredContentServer) -> Void
     #endif
@@ -643,9 +649,25 @@ private struct LibraryHeader: View {
 
     #if os(iOS)
     private var systemItems: [FloatingSystemSelectorItem] {
-        navigation.gameLibrary.activeSystems.map { system in
+        var systems: [FloatingSystemSelectorItem] = navigation.gameLibrary.activeSystems.map { system in
             FloatingSystemSelectorItem(id: system.identifier, title: system.shortName,
                                        icon: Image(system.iconName, bundle: PVUIBase.BundleLoader.myBundle))
+        }
+        if !viewModel.sortConsolesAscending { systems.reverse() }
+        return [.init(id: "home", title: LibraryDestination.home.title, icon: Image(systemName: "house"))] + systems
+    }
+
+    private var currentTitle: String {
+        guard selectedServerID.isEmpty else { return String(localized: "Library") }
+        return viewModel.selectedConsole?.shortName ?? viewModel.libraryDestination.title
+    }
+
+    private func selectLocalTab(_ id: String) {
+        selectedServerID = ""
+        if id == "home" {
+            navigation.didTapHome()
+        } else {
+            navigation.selectTab(id)
         }
     }
     #endif
@@ -657,14 +679,33 @@ private struct LibraryHeader: View {
             Menu {
                 ForEach(LibraryDestination.allCases) { destination in
                     Button {
+                        #if os(iOS) || os(tvOS)
+                        selectedServerID = ""
+                        #endif
                         navigation.didTapHome()
                         viewModel.libraryDestination = destination
                     } label: {
                         Label(destination.title, systemImage: destination.symbol)
                     }
                 }
+                #if os(iOS)
+                Menu("Systems") {
+                    ForEach(systemItems.dropFirst()) { system in
+                        Button {
+                            selectLocalTab(system.id)
+                        } label: {
+                            if selectedServerID.isEmpty && navigation.tabs.selectedTab == system.id {
+                                Label(system.title, systemImage: "checkmark")
+                            } else {
+                                Text(system.title)
+                            }
+                        }
+                    }
+                }
+                #endif
                 #if os(iOS) || os(tvOS)
                 Section("Nearby Libraries") {
+                    Button("Add Emulation Server", systemImage: "plus", action: addServer)
                     ForEach(servers) { server in
                         Button { openServer(server) } label: {
                             Label(server.name, systemImage: "server.rack")
@@ -677,22 +718,31 @@ private struct LibraryHeader: View {
                 #endif
             } label: {
                 HStack(spacing: 6) {
+                    #if os(iOS)
+                    Text(currentTitle)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    #else
                     Text("Library").font(.system(size: 16, weight: .medium))
-                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+                    #endif
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.retroBlue)
                 }
-                .frame(minHeight: 44)
+                .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
-                .overlay(alignment: .bottomLeading) {
-                    Capsule().fill(Color.retroBlue).frame(width: 24, height: 1.5).offset(y: -8)
-                }
             }
+            #if os(iOS)
+            .accessibilityValue(currentTitle)
+            #endif
             .overlay { headerRing(.destinations) }
             .accessibilityLabel("Library destinations")
             #if os(iOS)
-            if verticalSizeClass == .compact {
+            if verticalSizeClass == .compact && selectedServerID.isEmpty {
                 FloatingSystemSelector(items: systemItems, selection: Binding(
                     get: { navigation.tabs.selectedTab },
-                    set: { navigation.selectTab($0) }
+                    set: selectLocalTab
                 ))
                 .frame(maxWidth: .infinity)
             } else {
