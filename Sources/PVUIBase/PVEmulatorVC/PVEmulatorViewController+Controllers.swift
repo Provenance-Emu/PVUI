@@ -131,15 +131,17 @@ extension PVEmulatorViewController {
         #endif
     }
 
-    /// Auto-hide is on and a real gamepad is connected (snapshots, which include the
-    /// keyboard-backed controller, don't count). Layout passes use the same rule.
+    /// Auto-hide follows physical pads and the keyboard assigned to player one.
     var controllerHidesOnScreenControls: Bool {
         #if os(iOS)
         // The layout editor and its Done button live in the touch controls' container.
         guard !isOverlayLayoutEditing else { return false }
         #endif
         guard Defaults[.hideOnScreenControlsWithController] else { return false }
-        return PVControllerManager.shared.controllers.contains { controller in
+        let manager = PVControllerManager.shared
+        // The keyboard is a snapshot, but it replaces touch controls when assigned to P1.
+        if let keyboard = manager.keyboardController, manager.player1 === keyboard { return true }
+        return manager.controllers.contains { controller in
             Self.isGameplayController(controller)
         }
     }
@@ -186,6 +188,9 @@ extension PVEmulatorViewController {
 
         hideOrShowMenuButton()
         updateOnScreenControlsVisibility()
+        #if os(iOS)
+        refreshBezels()
+        #endif
         #if os(tvOS) && canImport(SteamController)
         PVControllerManager.shared.setSteamControllersMode(core.isRunning ? .gameController : .keyboardAndMouse)
         #endif

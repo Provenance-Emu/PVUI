@@ -2291,6 +2291,8 @@ struct PauseTileMenuView: View {
                                   seat: $bezelSeat,
                                   onClose: {
                                       showingBezelSwitcher = false
+                                      // Keep can beat the debounced preview, leaving nil → nil.
+                                      emulatorVC.refreshBezels()
                                       rebuildSections()
                                       returnFocusToBezelsTile()
                                   },
@@ -2301,7 +2303,10 @@ struct PauseTileMenuView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .fullScreenCover(isPresented: $showingBezels, onDismiss: rebuildSections) {
+        .fullScreenCover(isPresented: $showingBezels, onDismiss: {
+            emulatorVC.refreshBezels()
+            rebuildSections()
+        }) {
             GameplayBezelOptionsView(emulatorVC: emulatorVC)
         }
         #endif

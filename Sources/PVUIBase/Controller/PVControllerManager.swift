@@ -142,6 +142,12 @@ public final class PVControllerManager: NSObject, ObservableObject {
     private let physicalProfileWrappers = PhysicalProfileControllerRegistry()
 #endif
     public private(set) var keyboardController: GCController?
+    private var captureID: UUID?
+    fileprivate var keyCapture = KeyboardBindingCapture()
+    private var receiveKey: (@MainActor (GCKeyCode) -> Void)?
+
+    private var keyboardReleases: [KeyboardControllerAction: () -> Void] = [:]
+
     public var hasControllers: Bool {
         return player1 != nil || player2 != nil || player3 != nil || player4 != nil  || player5 != nil || player6 != nil || player7 != nil || player8 != nil
     }
@@ -262,8 +268,8 @@ public final class PVControllerManager: NSObject, ObservableObject {
         // automatically assign the first connected controller to player 1
         // prefer gamepad or extendedGamepad over a microGamepad
         assignControllers()
-        #if targetEnvironment(macCatalyst)
-        // A Mac keyboard can predate the connect observer. Wait for singleton initialization.
+        #if os(iOS)
+        // A hardware keyboard can predate the connect observer. Wait for singleton initialization.
         Task { @MainActor [weak self] in
             guard let self, keyboardController == nil, GCKeyboard.coalesced != nil else { return }
             handleKeyboardConnect(nil)
@@ -461,55 +467,6 @@ public final class PVControllerManager: NSObject, ObservableObject {
         }
     }
 
-    @MainActor
-    @objc func handleKeyboardConnect(_ note: Notification?) {
-        #if targetEnvironment(macCatalyst)
-        guard keyboardController == nil else { return }
-        #endif
-        ILOG("Keyboard Connected")
-        if buildKeyboardController() {
-            NotificationCenter.default.post(name: Notification.Name("HideTouchControls"), object: nil)
-        }
-    }
-
-    @MainActor
-    @objc func handleKeyboardDisconnect(_ note: Notification?) {
-        ILOG("Keyboard Disconnected")
-        if teardownKeyboardController() {
-            NotificationCenter.default.post(name: Notification.Name("ShowTouchControls"), object: nil)
-        }
-    }
-
-    /// Rebuilds the virtual keyboard-backed GCController so freshly saved
-    /// key bindings take effect immediately.
-    ///
-    /// `handleKeyboardDisconnect`/`handleKeyboardConnect` talk directly to the GameController
-    /// APIs and deliberately do NOT post `.GCKeyboardDidConnect` (see their call sites in
-    /// `setupNotifications`, which post real hardware-change notifications separately).
-    /// `GamepadManager` only attaches its navigation handlers to the virtual keyboard
-    /// controller from its own init or from that notification, so without this explicit
-    /// re-attach the freshly rebuilt controller would have no navigation handlers at all —
-    /// arrow keys/Space would stop driving the TVMedia UI until an app relaunch or a real
-    /// keyboard unplug/replug. Re-attaching directly (rather than posting
-    /// `.GCKeyboardDidConnect`) also avoids falsely notifying other observers of that
-    /// notification — e.g. `KeyboardMappingView.abortCaptureForHardwareChange` — which
-    /// specifically care about genuine hardware changes, not a settings-triggered rebuild.
-    /// `connectKeyboardControllerIfAvailable()` itself no-ops when the user hasn't opted
-    /// into controller-style navigation, so this is safe to call unconditionally.
-    ///
-    /// It uses the notification-free `teardownKeyboardController()`/`buildKeyboardController()`
-    /// rather than the `handleKeyboard…` hardware handlers: those post `ShowTouchControls`
-    /// then `HideTouchControls` back-to-back, which would churn the on-screen controls'
-    /// visibility on every rebind. Worse, when `skipKeyBinding` is set the connect half
-    /// returns early without re-posting `HideTouchControls`, which would strand the touch
-    /// controls visible after a settings change.
-    @MainActor
-    public func rebuildKeyboardController() {
-        teardownKeyboardController()
-        buildKeyboardController()
-        GamepadManager.shared.connectKeyboardControllerIfAvailable()
-    }
-
     public override func observeValue(forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?) {
         if keyPath == "kICadeControllerSettingKey" {
             Task.detached {
@@ -549,8 +506,21 @@ public final class PVControllerManager: NSObject, ObservableObject {
     }
 #endif
     // MARK: - Controllers assignment
+
+    /// Publish once after every slot involved in a manual reassignment has settled.
+    @MainActor
+    public func assignFromSettings(_ controller: GCController?, toPlayer player: Int) {
+        guard allLiveControllers[player] !== controller else { return }
+        objectWillChange.send()
+        setController(controller, toPlayer: player)
+        NotificationCenter.default.post(name: .PVControllerManagerControllerReassigned, object: self)
+    }
+
     public
     func setController(_ controller: GCController?, toPlayer player: Int) {
+        if let keyboardController, allLiveControllers[player] === keyboardController, controller !== keyboardController {
+            releaseKeyboardButtons()
+        }
         if let controller = controller, let currentIndex = index(forController: controller), currentIndex != player {
             setController(nil, toPlayer: currentIndex)
         }
@@ -599,7 +569,8 @@ public final class PVControllerManager: NSObject, ObservableObject {
         var controllers = physicalProfileWrappers.substituting(GCController.controllers())
         if let aController = iCadeController {
             controllers.append(aController)
-        } else if let aController = keyboardController {
+        }
+        if let aController = keyboardController {
             controllers.append(aController)
         }
         // ignore the bogus controller in the simulator
@@ -996,6 +967,78 @@ extension ControllerButtonPressTableView {
 // MARK: - Keyboard Controller
 
 extension PVControllerManager {
+    /// Keep the virtual controller and the assigned player intact while editing.
+    @MainActor
+    public func beginKeyCapture(_ id: UUID, receive: @escaping @MainActor (GCKeyCode) -> Void) {
+        if keyboardController == nil { handleKeyboardConnect(nil) }
+        captureID = id
+        keyCapture.cancel()
+        receiveKey = receive
+    }
+
+    @MainActor
+    public func endKeyCapture(_ id: UUID) {
+        guard captureID == id else { return }
+        captureID = nil
+        receiveKey = nil
+        keyCapture.cancel()
+    }
+
+    @MainActor
+    fileprivate func captured(_ key: GCKeyCode, pressed: Bool, command: Bool) -> Bool {
+        guard captureID != nil || keyCapture.suppresses(key) else { return false }
+        switch keyCapture.handle(key, pressed: pressed, command: command) {
+        case .passThrough: return false
+        case .consume: return true
+        case .bind(let code):
+            guard let captureID, let receiveKey else { return true }
+            endKeyCapture(captureID)
+            receiveKey(code)
+            return true
+        }
+    }
+
+    fileprivate func releaseKeyboardButtons() {
+        let releases = keyboardReleases
+        keyboardReleases.removeAll()
+        for release in releases.values { release() }
+    }
+
+    fileprivate func updateKeyboardButton(_ action: KeyboardControllerAction, down: Bool, press: () -> (() -> Void)?) {
+        if !down {
+            keyboardReleases.removeValue(forKey: action)?()
+        } else if keyboardReleases[action] == nil {
+            keyboardReleases[action] = press()
+        }
+    }
+
+    @MainActor
+    @objc func handleKeyboardConnect(_ note: Notification?) {
+        guard keyboardController == nil else { return }
+        ILOG("Keyboard Connected")
+        if buildKeyboardController() {
+            NotificationCenter.default.post(name: Notification.Name("HideTouchControls"), object: nil)
+        }
+    }
+
+    @MainActor
+    @objc func handleKeyboardDisconnect(_ note: Notification?) {
+        ILOG("Keyboard Disconnected")
+        if teardownKeyboardController() {
+            NotificationCenter.default.post(name: Notification.Name("ShowTouchControls"), object: nil)
+        }
+    }
+
+    /// Reattach navigation without broadcasting a hardware change or toggling the overlay.
+    /// Binding edits read the map on the next key event and need no rebuild.
+    @MainActor
+    public func rebuildKeyboardController() {
+        teardownKeyboardController()
+        buildKeyboardController()
+        GamepadManager.shared.connectKeyboardControllerIfAvailable()
+    }
+
+
     /// Creates and connects the virtual keyboard-backed controller.
     ///
     /// Deliberately posts NO touch-control UI notifications — those describe a *hardware*
@@ -1025,26 +1068,15 @@ extension PVControllerManager {
         guard let controller = keyboardController else {
             return false
         }
+        if let captureID { endKeyCapture(captureID) }
+        keyCapture = KeyboardBindingCapture()
+        releaseKeyboardButtons()
         keyboardController = nil
         PVControllerManager.shared.disconnectController(controller)
         return true
     }
 }
 
-/// How long a keyboard Start or Select press is held in the core.
-private let keyboardStartSelectHoldDuration: TimeInterval = 0.5
-
-//
-// create a GCController that turns a keyboard into a controller
-//
-// [ESC:B]
-// [TILDE:MENU] [1:OPTIONS]
-//
-// [TAB:L1]    [Q:X]     [W:UP]   [E:Y]     [R:R1]
-//             [A:LEFT]  [S:DOWN] [D:RIGHT] [F:B]    [RETURN:A]
-// [LSHIFT:L2]                              [V:R2]                     [UP]
-//                       [SPACE:A]                             [LEFT] [DOWN] [RIGHT]
-//
 // Defaults are defined in KeyboardControllerMap.standard; users can remap in Settings.
 @available(iOS 14.0, tvOS 14.0, *)
 public extension GCKeyboard {
@@ -1064,20 +1096,22 @@ public extension GCKeyboard {
         var prevDpad: (x: Float, y: Float) = (0, 0)
         var prevButtons: [String: Bool] = [:]
 
-        #if targetEnvironment(macCatalyst)
+        let manager = PVControllerManager.shared
+        #if !os(tvOS)
         var shortcutKeys = Set<GCKeyCode>()
         #endif
-        keyboard.keyChangedHandler = {(keyboard, button, key, pressed) -> Void in
-            //print("\(button) \(key) \(pressed)")
+        keyboard.keyChangedHandler = { [weak controller] keyboard, button, key, pressed in
+            guard let controller, manager.keyboardController === controller else { return }
 
             func isPressed(_ code:GCKeyCode) -> Bool {
                 return keyboard.button(forKeyCode:code)?.isPressed ?? false
             }
 
-            #if targetEnvironment(macCatalyst)
+            #if !os(tvOS)
             // GCKeyboard also receives menu chords. Suppress the shortcut key through
             // key-up even when Command is released first, without dropping held directions.
             let commandHeld = isPressed(.leftGUI) || isPressed(.rightGUI)
+            if manager.captured(key, pressed: pressed, command: commandHeld) { return }
             if pressed && commandHeld { shortcutKeys.insert(key) }
             let isShortcut = shortcutKeys.contains(key)
             if !pressed { shortcutKeys.remove(key) }
@@ -1086,8 +1120,8 @@ public extension GCKeyboard {
             let map = KeyboardControllerMap.current
             func actionPressed(_ action: KeyboardControllerAction) -> Bool {
                 map.keys(for: action).contains { code in
-                    #if targetEnvironment(macCatalyst)
-                    if shortcutKeys.contains(code) { return false }
+                    #if !os(tvOS)
+                    if shortcutKeys.contains(code) || manager.keyCapture.suppresses(code) { return false }
                     #endif
                     return isPressed(code)
                 }
@@ -1103,7 +1137,7 @@ public extension GCKeyboard {
             let left_y: Float = actionPressed(.leftStickUp) ? 1.0 : actionPressed(.leftStickDown) ? -1.0 : 0.0
             gamepad.leftThumbstick.setValueForXAxis(left_x, yAxis:left_y)
 
-            // =[], || L;OK
+            // IJKL
             let right_x: Float = actionPressed(.rightStickRight) ? 1.0 : actionPressed(.rightStickLeft) ? -1.0 : 0.0
             let right_y: Float = actionPressed(.rightStickUp) ? 1.0 : actionPressed(.rightStickDown) ? -1.0 : 0.0
             gamepad.rightThumbstick.setValueForXAxis(right_x, yAxis:right_y)
@@ -1161,7 +1195,7 @@ public extension GCKeyboard {
             // the system does not call this handler in setValue, so call it with the dpad
             gamepad.valueChangedHandler?(gamepad, gamepad.dpad)
 
-            #if targetEnvironment(macCatalyst)
+            #if !os(tvOS)
             if isShortcut { return }
             #endif
             // Cores that take typed keys opt in through `keyChangedHandler`; otherwise a
@@ -1171,15 +1205,22 @@ public extension GCKeyboard {
                 forwardKey(keyboard, button, key, pressed)
             }
 
-            // Bind / to select, rightShift to start
-            if let emulator = emulationUIState.emulator, let core = emulationUIState.core, EmulationState.shared.stateSubject.value.isOn, core.isRunning {
-                let inputHandler = emulator.coreInputHandler
-                for (action, token) in [(KeyboardControllerAction.select, "select"), (.start, "start")] where actionPressed(action) {
-                    DLOG("Keyboard: \(token) pressed")
-                    inputHandler.sendCoreButton(token, isPressed: true)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + keyboardStartSelectHoldDuration) {
-                        inputHandler.sendCoreButton(token, isPressed: false)
+            // Direct buttons follow aggregate down/up edges, including releases while paused.
+            // A second key held for the same action must not release the first one.
+            for action in KeyboardControllerAction.keypad + [.select, .start] {
+                manager.updateKeyboardButton(action, down: actionPressed(action)) {
+                    guard pressed, map.keys(for: action).contains(key),
+                          let slot = manager.index(forController: controller),
+                          let emulator = emulationUIState.emulator, let core = emulationUIState.core,
+                          EmulationState.shared.stateSubject.value.isOn, core.isRunning else { return nil }
+                    let handler = emulator.coreInputHandler
+                    if action == .start || action == .select {
+                        guard slot == 1, !handler.hasConsoleKeypad else { return nil }
+                        let token = action.rawValue
+                        handler.sendCoreButton(token, isPressed: true)
+                        return { [weak handler] in handler?.sendCoreButton(token, isPressed: false) }
                     }
+                    return handler.pressKeyboardKeypad(action, player: slot - 1)
                 }
             }
         }
