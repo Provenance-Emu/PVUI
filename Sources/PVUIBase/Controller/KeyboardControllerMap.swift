@@ -146,6 +146,15 @@ struct KeyboardBindingCapture {
     private var held = Set<GCKeyCode>()
     private var candidate: GCKeyCode?
 
+    /// Keep consumed downs suppressed through key-up even if the editor disappears.
+    mutating func cancel() {
+        candidate = nil
+    }
+
+    func suppresses(_ code: GCKeyCode) -> Bool {
+        held.contains(code)
+    }
+
     mutating func handle(_ code: GCKeyCode, pressed: Bool, command: Bool) -> Event {
         if pressed {
             if held.insert(code).inserted, candidate == nil, !command, code != .leftGUI, code != .rightGUI {

@@ -143,7 +143,7 @@ public final class PVControllerManager: NSObject, ObservableObject {
 #endif
     public private(set) var keyboardController: GCController?
     private var captureID: UUID?
-    private var keyCapture = KeyboardBindingCapture()
+    fileprivate var keyCapture = KeyboardBindingCapture()
     private var receiveKey: (@MainActor (GCKeyCode) -> Void)?
 
     private var keyboardReleases: [KeyboardControllerAction: () -> Void] = [:]
@@ -972,7 +972,7 @@ extension PVControllerManager {
     public func beginKeyCapture(_ id: UUID, receive: @escaping @MainActor (GCKeyCode) -> Void) {
         if keyboardController == nil { handleKeyboardConnect(nil) }
         captureID = id
-        keyCapture = KeyboardBindingCapture()
+        keyCapture.cancel()
         receiveKey = receive
     }
 
@@ -981,22 +981,22 @@ extension PVControllerManager {
         guard captureID == id else { return }
         captureID = nil
         receiveKey = nil
-        keyCapture = KeyboardBindingCapture()
+        keyCapture.cancel()
     }
 
     @MainActor
     fileprivate func captured(_ key: GCKeyCode, pressed: Bool, command: Bool) -> Bool {
-        guard let captureID, let receiveKey else { return false }
+        guard captureID != nil || keyCapture.suppresses(key) else { return false }
         switch keyCapture.handle(key, pressed: pressed, command: command) {
         case .passThrough: return false
         case .consume: return true
         case .bind(let code):
+            guard let captureID, let receiveKey else { return true }
             endKeyCapture(captureID)
             receiveKey(code)
             return true
         }
     }
-
 
     fileprivate func releaseKeyboardButtons() {
         let releases = keyboardReleases
@@ -1069,6 +1069,7 @@ extension PVControllerManager {
             return false
         }
         if let captureID { endKeyCapture(captureID) }
+        keyCapture = KeyboardBindingCapture()
         releaseKeyboardButtons()
         keyboardController = nil
         PVControllerManager.shared.disconnectController(controller)
@@ -1120,7 +1121,7 @@ public extension GCKeyboard {
             func actionPressed(_ action: KeyboardControllerAction) -> Bool {
                 map.keys(for: action).contains { code in
                     #if !os(tvOS)
-                    if shortcutKeys.contains(code) { return false }
+                    if shortcutKeys.contains(code) || manager.keyCapture.suppresses(code) { return false }
                     #endif
                     return isPressed(code)
                 }

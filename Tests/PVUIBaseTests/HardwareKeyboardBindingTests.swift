@@ -43,4 +43,16 @@ struct HardwareKeyboardBindingTests {
         #expect(capture.handle(.deleteOrBackspace, pressed: true, command: false) == .consume)
         #expect(capture.handle(.deleteOrBackspace, pressed: false, command: false) == .bind(.deleteOrBackspace))
     }
+
+    @Test func preheldReleaseCannotLeakCapturedKeyIntoGameplay() {
+        var capture = KeyboardBindingCapture()
+        #expect(capture.handle(.keyX, pressed: true, command: false) == .consume)
+        #expect(capture.handle(.upArrow, pressed: false, command: false) == .passThrough)
+        #expect(capture.suppresses(.keyX))
+        #expect(!capture.suppresses(.upArrow))
+        capture.cancel()
+        #expect(capture.suppresses(.keyX))
+        #expect(capture.handle(.keyX, pressed: false, command: false) == .consume)
+        #expect(!capture.suppresses(.keyX))
+    }
 }
