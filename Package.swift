@@ -37,7 +37,7 @@ let package = Package(
         .package(url: "https://github.com/Provenance-Emu/PVCoreSDK.git", revision: "f72064c26dbf21e9dd8ecec3ec6360b3aa7174d0"),
         .package(url: "https://github.com/Provenance-Emu/PVFeatureFlags.git", exact: "1.0.0"),
         .package(url: "https://github.com/Provenance-Emu/PVNetplay.git", exact: "1.0.0"),
-        .package(url: "https://github.com/Provenance-Emu/PVLibraryServices.git", revision: "5e96a9890ab3cf75a7aee957e6312b8c147e742e"),
+        .package(url: "https://github.com/Provenance-Emu/PVLibraryServices.git", revision: "37701114d05a6690c69b8c474be0d3cffc3da2cb"),
         .package(url: "https://github.com/Provenance-Emu/PVRemoteLibrary.git", exact: "0.3.6"),
         .package(url: "https://github.com/Provenance-Emu/emulator-content-server.git", exact: "0.1.14"),
         .package(url: "https://github.com/Provenance-Emu/PVHelp.git", from: "1.0.3"),
