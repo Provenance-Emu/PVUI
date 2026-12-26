@@ -122,6 +122,12 @@ struct MouseSection: View {
             Text(Self.wiiTiltHelp)
                 .font(.retroSettingsRowSubtitle)
                 .foregroundColor(.secondary)
+
+            if (pointer.wiiTilt ?? .automatic) != .off {
+                tiltSensitivitySlider
+                toggle("Invert Wii Remote Tilt", systemImage: "arrow.left.arrow.right",
+                       isOn: pointerBinding(\.wiiTiltInvert))
+            }
         }
     }
 
@@ -155,6 +161,38 @@ struct MouseSection: View {
                 ControllerPointerSettingsStore.shared.update(.global) { $0.acceleration = value }
                 pointer = ControllerPointerSettingsStore.shared.settings(for: .global)
             })
+    }
+
+    private var tiltSensitivityBinding: Binding<Double> {
+        Binding(
+            get: { pointer.wiiTiltSensitivity ?? WiiTiltFilter.defaultSensitivity },
+            set: { value in
+                let stored: Double? = value == WiiTiltFilter.defaultSensitivity ? nil : value
+                ControllerPointerSettingsStore.shared.update(.global) { $0.wiiTiltSensitivity = stored }
+                pointer = ControllerPointerSettingsStore.shared.settings(for: .global)
+            })
+    }
+
+    private var tiltSensitivitySlider: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label("Wii Remote Tilt Sensitivity", systemImage: "slider.horizontal.3")
+                    .font(.retroSettingsLabel)
+                    .foregroundColor(labelColor)
+                Spacer()
+                Text(String(format: "%.1f×", tiltSensitivityBinding.wrappedValue))
+                    .font(.retroSettingsValue)
+                    .foregroundColor(.retroBlue)
+            }
+            Text("How far the Wii Remote tilts when you tilt the device or controller")
+                .font(.retroSettingsRowSubtitle)
+                .foregroundColor(.secondary)
+            RetroWaveSlider(value: tiltSensitivityBinding, in: WiiTiltFilter.sensitivityRange, step: 0.1)
+                .accentColor(.retroBlue)
+                #if os(tvOS)
+                .padding(.bottom, 8)
+                #endif
+        }
     }
 
     private var accelerationSlider: some View {

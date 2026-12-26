@@ -50,6 +50,9 @@ struct GamePointerSettingsView: View {
                     Text("Upright").tag(Optional(WiiTiltMode.upright))
                     Text("Sideways").tag(Optional(WiiTiltMode.sideways))
                 }
+                number("Wii Remote Tilt Sensitivity", field: \.wiiTiltSensitivity, fallback: inherited.wiiTiltSensitivity,
+                       range: WiiTiltFilter.sensitivityRange, step: 0.1)
+                choice("Invert Wii Remote Tilt", field: \.wiiTiltInvert, fallback: inherited.wiiTiltInvert)
                 choice("Wii Remote Shake", field: \.shake, fallback: inherited.shakeEnabled)
             }
         }
