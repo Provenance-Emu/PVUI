@@ -64,7 +64,7 @@ struct NearbyLibrariesView: View {
 
     private var unconfiguredServers: [DiscoveredContentServer] {
         discovery.servers.filter { candidate in
-            !model.contentServers.contains { $0.url == candidate.origin }
+            !model.contentServers.contains { $0.url == candidate.origin || $0.url == candidate.advertisedOrigin }
         }
     }
 
@@ -131,7 +131,7 @@ struct NearbyLibrariesView: View {
             discovery.start()
             if let target = initialServer {
                 initialServer = nil
-                if let server = model.contentServers.first(where: { $0.url == target.origin }) {
+                if let server = model.contentServers.first(where: { $0.url == target.origin || $0.url == target.advertisedOrigin }) {
                     openServer(model.contentServerPeer(server).id)
                 } else {
                     addServer = AddServerTarget(address: target.origin.absoluteString)
@@ -454,7 +454,16 @@ private struct AddContentServerView: View {
     }
 
     private func requestAccess() {
-        guard let url else { return }
+        guard let url, probe == nil else { return }
+        probe = Task { @MainActor in
+            defer { probe = nil }
+            let endpoint = await ContentServerHTTPS.preferred(url)
+            guard !Task.isCancelled, self.url == url else { return }
+            pair(at: endpoint)
+        }
+    }
+
+    private func pair(at url: URL) {
         guard url.scheme == "https" || allowPairingHTTP else {
             pairingError = "Enable pairing over HTTP only on a trusted network."
             return
@@ -468,31 +477,32 @@ private struct AddContentServerView: View {
     }
 
     private func add() {
-        guard let url else { return }
-        let token = accessToken.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard canAdd else { return }
-        if useToken && !token.isEmpty || !useToken && !username.isEmpty {
-            onAdd(url, useToken ? "" : username, useToken ? "" : password, useToken ? token : nil)
-            dismiss()
-            return
-        }
+        guard let original = url, canAdd else { return }
         pairingError = nil
         probe = Task { @MainActor in
             defer { probe = nil }
+            let url = await ContentServerHTTPS.preferred(original)
+            guard !Task.isCancelled, self.url == original else { return }
+            let token = accessToken.trimmingCharacters(in: .whitespacesAndNewlines)
+            if useToken && !token.isEmpty || !useToken && !username.isEmpty {
+                onAdd(url, useToken ? "" : username, useToken ? "" : password, useToken ? token : nil)
+                dismiss()
+                return
+            }
             let source = ECSSource(server: url, username: "", password: nil, deviceName: "Provenance", tokens: InMemoryECSTokenStore())
             do {
                 try await source.checkBrowseAccess()
-                guard !Task.isCancelled, self.url == url else { return }
+                guard !Task.isCancelled, self.url == original else { return }
                 guard !PVFeatureFlags.shared.isEnabled(.requireContentServerSignIn) else {
-                    requestAccess()
+                    pair(at: url)
                     return
                 }
                 onAdd(url, "", "", nil)
                 dismiss()
             } catch {
-                guard !Task.isCancelled, self.url == url else { return }
+                guard !Task.isCancelled, self.url == original else { return }
                 switch error as? LibrarySharingError {
-                case .signInFailed, .declined: requestAccess()
+                case .signInFailed, .declined: pair(at: url)
                 default: pairingError = error.localizedDescription
                 }
             }

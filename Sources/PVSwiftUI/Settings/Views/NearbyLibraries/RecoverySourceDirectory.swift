@@ -10,6 +10,18 @@ import PVLibrarySharing
 import PVSystems
 import UIKit
 
+/// Keep the original Keychain account and rejection state when only the transport changes.
+struct SavedServerTokens: ECSTokenStore {
+    let original: URL
+    let endpoint: URL
+    private let store = KeychainECSTokenStore()
+
+    func token(for server: URL) -> String? { server == endpoint ? store.token(for: original) : nil }
+    func usableToken(for server: URL) -> String? { server == endpoint ? store.usableToken(for: original) : nil }
+    func setToken(_ token: String?, for server: URL) { if server == endpoint { store.setToken(token, for: original) } }
+    func rejectToken(_ token: String, for server: URL) { if server == endpoint { store.rejectToken(token, for: original) } }
+}
+
 /// Builds the source for a discovered peer. Shared by the browse screens and recovery.
 @MainActor
 enum LibrarySourceFactory {
@@ -27,10 +39,11 @@ enum LibrarySourceFactory {
     /// A content server signed in with its saved token only: no password, so no prompt.
     static func contentServerSource(
         for server: NearbyLibrariesModel.ContentServer, identity: PeerIdentity, systems: Set<SystemIdentifier>
-    ) -> ECSSource {
-        ECSSource(
-            server: server.url, username: server.username, password: nil,
-            deviceName: identity.name, systems: systems, tokens: KeychainECSTokenStore()
+    ) async -> ECSSource {
+        let endpoint = await ContentServerHTTPS.preferred(server.url)
+        return ECSSource(
+            server: endpoint, username: server.username, password: nil,
+            deviceName: identity.name, systems: systems, tokens: SavedServerTokens(original: server.url, endpoint: endpoint)
         )
     }
 }
@@ -112,7 +125,7 @@ final class RecoverySourceDirectory {
             }
             let identityString = server.url.absoluteString
             list.sources.append(RecoverySource(
-                source: LibrarySourceFactory.contentServerSource(for: server, identity: identity, systems: systems),
+                source: await LibrarySourceFactory.contentServerSource(for: server, identity: identity, systems: systems),
                 name: name, identity: identityString, peerKey: PeerApp.contentServer.rawValue + ":" + identityString,
                 rank: Self.serverRank
             ))

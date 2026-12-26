@@ -142,12 +142,12 @@ final class NearbyLibrariesModel {
     }
 
     /// The source for a content server: the typed password once, then the Keychain token.
-    func contentServerSource(for peer: DiscoveredPeer) -> ECSSource? {
+    func contentServerSource(for peer: DiscoveredPeer, endpoint: URL? = nil) -> ECSSource? {
         guard let url = peer.baseURLs.first else { return nil }
         let server = contentServers.first(where: { $0.url == url })
         return ECSSource(
-            server: url, username: server?.username ?? "", password: pendingPasswords.removeValue(forKey: url),
-            deviceName: identity.name, systems: playableSystems, tokens: KeychainECSTokenStore()
+            server: endpoint ?? url, username: server?.username ?? "", password: pendingPasswords.removeValue(forKey: url),
+            deviceName: identity.name, systems: playableSystems, tokens: SavedServerTokens(original: url, endpoint: endpoint ?? url)
         )
     }
 
@@ -408,7 +408,8 @@ final class NearbyPeerLibraryModel {
     @ObservationIgnored private var copyTasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var copyGenerations: [String: UUID] = [:]
     @ObservationIgnored private var receiveEnvironmentObservation: AnyCancellable?
-    @ObservationIgnored private let source: any LibrarySource
+    @ObservationIgnored private var source: any LibrarySource
+    @ObservationIgnored private var needsEndpoint = false
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var loadID = UUID()
     @ObservationIgnored private var searchTask: Task<Void, Never>?
@@ -441,7 +442,11 @@ final class NearbyPeerLibraryModel {
             importedGameIDs = UserDefaults.standard.dictionary(forKey: "LibrarySharing.games." + peer.id) as? [String: String] ?? [:]
         }
         let peerSource: any LibrarySource = LibrarySourceFactory.peerSource(for: peer, identity: owner.identity, systems: owner.playableSystems)
-        if peer.app == .contentServer, let server = owner.contentServerSource(for: peer) {
+        if peer.app == .contentServer, peer.baseURLs.first?.scheme == "http" {
+            // Delay taking the one-shot password until the TLS check completes.
+            needsEndpoint = true
+            source = peerSource
+        } else if peer.app == .contentServer, let server = owner.contentServerSource(for: peer) {
             source = server
         } else {
             source = peerSource
@@ -644,6 +649,13 @@ final class NearbyPeerLibraryModel {
 
     private func runLoad(more: Bool) async {
         do {
+            if needsEndpoint, let original = peer.baseURLs.first {
+                let endpoint = await ContentServerHTTPS.preferred(original)
+                try Task.checkCancellation()
+                guard let server = owner?.contentServerSource(for: peer, endpoint: endpoint) else { return }
+                source = server
+                needsEndpoint = false
+            }
             var loadedSelection: String?
             if let ecs = source as? ECSSource, serverLibraries.isEmpty {
                 let available = try await ecs.libraries()

@@ -6,7 +6,8 @@ import Observation
 struct DiscoveredContentServer: Identifiable, Equatable {
     let id: UUID
     let name: String
-    let origin: URL
+    let advertisedOrigin: URL
+    var origin: URL
 
     init?(host: String, port: Int, record: Data) {
         let txt = NWTXTRecord(record)
@@ -21,6 +22,7 @@ struct DiscoveredContentServer: Identifiable, Equatable {
         guard let origin = address.url, origin.host?.isEmpty == false else { return nil }
         self.id = id
         self.name = name
+        advertisedOrigin = origin
         self.origin = origin
     }
 }
@@ -30,6 +32,7 @@ struct DiscoveredContentServer: Identifiable, Equatable {
 final class ContentServerDiscovery: NSObject, NetServiceBrowserDelegate, NetServiceDelegate {
     @ObservationIgnored private var browser: NetServiceBrowser?
     @ObservationIgnored private var services: [NetService] = []
+    @ObservationIgnored private var probes: [ObjectIdentifier: Task<Void, Never>] = [:]
     private var resolved: [ObjectIdentifier: DiscoveredContentServer] = [:]
 
     var servers: [DiscoveredContentServer] {
@@ -57,6 +60,7 @@ final class ContentServerDiscovery: NSObject, NetServiceBrowserDelegate, NetServ
     }
 
     private func stop(_ service: NetService) {
+        probes.removeValue(forKey: ObjectIdentifier(service))?.cancel()
         service.delegate = nil
         service.stopMonitoring()
         service.stop()
@@ -94,8 +98,20 @@ final class ContentServerDiscovery: NSObject, NetServiceBrowserDelegate, NetServ
 
     private func update(_ service: NetService, record: Data?) {
         guard services.contains(where: { $0 === service }) else { return }
-        resolved[ObjectIdentifier(service)] = record.flatMap { data in
-            service.hostName.flatMap { DiscoveredContentServer(host: $0, port: service.port, record: data) }
+        let key = ObjectIdentifier(service)
+        probes.removeValue(forKey: key)?.cancel()
+        guard let record, let host = service.hostName,
+              var server = DiscoveredContentServer(host: host, port: service.port, record: record) else {
+            resolved[key] = nil
+            return
+        }
+        let txt = NWTXTRecord(record)
+        probes[key] = Task { [weak self] in
+            server.origin = await ContentServerHTTPS.preferred(server.origin, id: server.id,
+                                                              https: txt["https"], httpsHost: txt["httpsHost"])
+            guard !Task.isCancelled else { return }
+            self?.resolved[key] = server
+            self?.probes[key] = nil
         }
     }
 }
