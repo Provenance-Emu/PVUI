@@ -33,7 +33,7 @@ let package = Package(
     ],
     dependencies: [
         // PVProgressHUD is not in a tagged release yet. Move to the next version tag once Provenance-Emu/PVPresentation#1 is released.
-        .package(url: "https://github.com/Provenance-Emu/PVPresentation.git", revision: "ed367af045a71a91e4f9248e0916bffeb6adfd2a"),
+        .package(url: "https://github.com/Provenance-Emu/PVPresentation.git", revision: "9f8aa93554df4af98d6dc5fc2fc288a31701741b"),
         .package(url: "https://github.com/Provenance-Emu/PVAppExtensions.git", revision: "1f482e34eb3b6795602268bad207f6b8eeaf0f88"),
         .package(url: "https://github.com/Provenance-Emu/PVCoreSDK.git", revision: "f72064c26dbf21e9dd8ecec3ec6360b3aa7174d0"),
         .package(url: "https://github.com/Provenance-Emu/PVFeatureFlags.git", exact: "1.0.0"),
