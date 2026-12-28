@@ -359,8 +359,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Provenance-Emu/PVPresentation.git",
       "state" : {
-        "revision" : "4ad5abb7331e975b7bd3816e0fe0178662eb0865",
-        "version" : "1.0.0"
+        "revision" : "9f8aa93554df4af98d6dc5fc2fc288a31701741b"
       }
     },
     {
@@ -413,7 +412,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Provenance-Emu/PVThemes.git",
       "state" : {
-        "revision" : "daa6a155b77cc0f2e10129d616953258e837c464"
+        "revision" : "a27c68eb6e779d3ba87887442ac4451c793298d0"
       }
     },
     {
