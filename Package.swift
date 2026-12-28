@@ -10,7 +10,7 @@ let useWorkspaceLibrary = FileManager.default.fileExists(atPath: libraryManifest
 let libraryIdentity = useWorkspaceLibrary ? "PVLibrary" : "PVLibraryKit"
 let libraryDependency: Package.Dependency = useWorkspaceLibrary
     ? .package(path: "../PVLibrary")
-    : .package(url: "https://github.com/Provenance-Emu/PVLibraryKit.git", revision: "61e00f6c22ddcc1fa427dd3f7de5586b120e7124")
+    : .package(url: "https://github.com/Provenance-Emu/PVLibraryKit.git", revision: "35d89ed2e25dd10a02eb13496252b351d5d3a9d7")
 
 let USE_DISPLAY_LINK = false
 
@@ -42,7 +42,7 @@ let package = Package(
         .package(url: "https://github.com/Provenance-Emu/PVRemoteLibrary.git", exact: "0.3.6"),
         .package(url: "https://github.com/Provenance-Emu/emulator-content-server.git", exact: "0.1.16"),
         .package(url: "https://github.com/Provenance-Emu/PVHelp.git", from: "1.0.3"),
-        .package(url: "https://github.com/Provenance-Emu/PVCoreDiscovery.git", revision: "0729f8431f1079879039f548535d0c35bfeb98c7"),
+        .package(url: "https://github.com/Provenance-Emu/PVCoreDiscovery.git", revision: "2cd9217974299836e35ea26c720a1733651d6067"),
         .package(url: "https://github.com/Provenance-Emu/PVArchiveKit.git", revision: "5a288c6228f7e46ba1e9ab6621db1b589670d7a0"),
         libraryDependency,
         /// Direct dependency so `PVUIBase` can `import PVSystems` (`SystemIdentifier` cheat lookup helpers).
@@ -56,7 +56,7 @@ let package = Package(
         .package(url: "https://github.com/Provenance-Emu/GamepadKit.git", .exact("0.4.2")),
         .package(url: "https://github.com/Provenance-Emu/PVButtonAudio.git", exact: "1.0.0"),
         .package(url: "https://github.com/Provenance-Emu/PVLogging.git", .upToNextMinor(from: "1.0.1")),
-        .package(url: "https://github.com/Provenance-Emu/PVThemes.git", revision: "3477d6e590b4baff08f9e662985a62afc66bb942"),
+        .package(url: "https://github.com/Provenance-Emu/PVThemes.git", revision: "2697269413c0410645ecbc810b8d71921e3f8b8e"),
         .package(url: "https://github.com/Provenance-Emu/PVOpticalDiscReader.git", exact: "1.0.0"),
         .package(url: "https://github.com/Provenance-Emu/PVJIT.git", exact: "1.2.1"),
         // Close-to-menu-bar, Dock icon, first-close prompt and Open Recent for the Mac, shared
