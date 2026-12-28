@@ -56,7 +56,7 @@ let package = Package(
         .package(url: "https://github.com/Provenance-Emu/GamepadKit.git", .exact("0.4.2")),
         .package(url: "https://github.com/Provenance-Emu/PVButtonAudio.git", exact: "1.0.0"),
         .package(url: "https://github.com/Provenance-Emu/PVLogging.git", .upToNextMinor(from: "1.0.1")),
-        .package(url: "https://github.com/Provenance-Emu/PVThemes.git", revision: "e2ccd3f6ec0d89f45e784c84a19e5dbc890f0cf7"),
+        .package(url: "https://github.com/Provenance-Emu/PVThemes.git", revision: "daa6a155b77cc0f2e10129d616953258e837c464"),
         .package(url: "https://github.com/Provenance-Emu/PVOpticalDiscReader.git", exact: "1.0.0"),
         .package(url: "https://github.com/Provenance-Emu/PVJIT.git", exact: "1.2.1"),
         // Close-to-menu-bar, Dock icon, first-close prompt and Open Recent for the Mac, shared
