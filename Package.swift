@@ -32,7 +32,8 @@ let package = Package(
             targets: ["PVUIKit", "PVSwiftUI"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/Provenance-Emu/PVPresentation.git", exact: "1.0.0"),
+        // PVProgressHUD is not in a tagged release yet. Move to the next version tag once Provenance-Emu/PVPresentation#1 is released.
+        .package(url: "https://github.com/Provenance-Emu/PVPresentation.git", revision: "ed367af045a71a91e4f9248e0916bffeb6adfd2a"),
         .package(url: "https://github.com/Provenance-Emu/PVAppExtensions.git", revision: "1f482e34eb3b6795602268bad207f6b8eeaf0f88"),
         .package(url: "https://github.com/Provenance-Emu/PVCoreSDK.git", revision: "f72064c26dbf21e9dd8ecec3ec6360b3aa7174d0"),
         .package(url: "https://github.com/Provenance-Emu/PVFeatureFlags.git", exact: "1.0.0"),
@@ -67,7 +68,6 @@ let package = Package(
         .package(path: "External/Reachability.swift"),
         //.package(url: "https://github.com/ashleymills/Reachability.swift.git", from: "5.2.4"),
         .package(url: "https://github.com/RxSwiftCommunity/RxDataSources.git", from: "5.0.2"),
-        .package(url: "https://github.com/jdg/MBProgressHUD.git", from: "1.2.0"),
 //        .package(url: "https://github.com/pointfreeco/swift-dependencies", from: "1.4.0"),
         /// https://github.com/DimaRU/BuildEnvironment
         .package(url: "https://github.com/DimaRU/BuildEnvironment.git", from: "1.0.0"),
@@ -139,6 +139,7 @@ let package = Package(
                 .product(name: "PVLookup", package: "PVLookup"),
                 .product(name: "SkinKit2Render", package: "SkinKit"),
                 .product(name: "PVInterfaceStyles", package: "PVPresentation"),
+                .product(name: "PVProgressHUD", package: "PVPresentation"),
                 .product(name: "SkinKitWidgets", package: "SkinKit"),
                 .product(name: "SkinKitCore", package: "SkinKit"),
                 // LogFileRouter and RetroLogViewModel zip log files; the same prebuilt copy SkinKit links.
@@ -184,7 +185,6 @@ let package = Package(
                 .product(name: "JITManager", package: "PVJIT", condition: .when(platforms: [.iOS, .tvOS, .macCatalyst])),
                 .product(name: "Reachability", package: "reachability.swift"),
                 .byNameItem(name: "DateRangePicker", condition: .when(platforms: [.iOS, .macCatalyst, .watchOS])),
-                .byNameItem(name: "MBProgressHUD", condition: .when(platforms: [.iOS, .macCatalyst, .tvOS, .watchOS])),
                 .byNameItem(name: "SwipeCellSUI", condition: .when(platforms: [.iOS, .macCatalyst, .watchOS])),
                 .byNameItem(name: "PVUI_AppKit", condition: .when(platforms: [.macOS])),
                 .byNameItem(name: "PVUI_IOS", condition: .when(platforms: [.iOS, .macCatalyst, .visionOS])),
@@ -262,7 +262,6 @@ let package = Package(
                 .product(name: "PVLibrary", package: libraryIdentity),
                 "PVThemes",
                 .product(name: "PVWebServerHost", package: "PVLibraryServices"),
-                .byNameItem(name: "MBProgressHUD", condition: .when(platforms: [.iOS, .macCatalyst, .tvOS, .watchOS])),
                 "FreemiumKit",
                 "PVFeatureFlags",
                 .product(name: "PVCheevos", package: "PVCoreSDK"),
@@ -322,7 +321,6 @@ let package = Package(
                 .product(name: "PVLibrary", package: libraryIdentity),
                 "PVThemes",
                 .product(name: "PVHelp", package: "PVHelp"),
-                .byNameItem(name: "MBProgressHUD", condition: .when(platforms: [.iOS, .macCatalyst, .tvOS, .watchOS])),
                 "FreemiumKit",
                 // exyte/AnimatedGradient 1.0.1 does not compile for native macOS (NSColor.getRed returns Void).
                 .byNameItem(name: "AnimatedGradient", condition: .when(platforms: [.iOS, .macCatalyst, .tvOS, .visionOS, .watchOS])),

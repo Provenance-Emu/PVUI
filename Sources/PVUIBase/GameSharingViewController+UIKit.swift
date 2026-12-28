@@ -13,9 +13,7 @@ import PVArchiving
 import UIKit
 #endif
 
-#if canImport(MBProgressHUD)
-import MBProgressHUD
-#endif
+import PVProgressHUD
 
 @_exported import PVLibrary
 
@@ -145,13 +143,12 @@ public extension GameSharingViewController where Self: UIViewController {
         
         Task { @MainActor in
             
-#if canImport(MBProgressHUD)
-            let hud = MBProgressHUD.showAdded(to: view, animated: true)
-            hud.isUserInteractionEnabled = false
-            hud.mode = .indeterminate
-            hud.label.text = "Creating ZIP"
-            hud.detailsLabel.text = "Please be patient, this could take a while…"
-#endif
+            let hud = ProgressHUDPresenter.showThemed(
+                in: view,
+                title: "Creating ZIP",
+                detail: "Please be patient, this could take a while…",
+                blocksInteraction: false
+            )
             DispatchQueue.global(qos: .background).async {
                 let success: Bool
                 do {
@@ -165,9 +162,7 @@ public extension GameSharingViewController where Self: UIViewController {
                 DispatchQueue.main.async { [weak self] in
                     guard let `self` = self else { return }
 
-#if canImport(MBProgressHUD)
                     hud.hide(animated: true, afterDelay: 0.1)
-#endif
                     guard success else {
                         deleteTempDir()
                         ELOG("Failed to zip of game files")
