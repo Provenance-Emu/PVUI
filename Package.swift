@@ -65,16 +65,10 @@ let package = Package(
         /// `RcheevosHash` (console-aware ROM hashing) lives in PVRcheevos and is used
         /// by `PVEmulatorViewController+Achievements.swift` as the fallback when the
         /// stored file MD5 doesn't match the RA database (CD-based systems).
-        .package(path: "External/Reachability.swift"),
-        //.package(url: "https://github.com/ashleymills/Reachability.swift.git", from: "5.2.4"),
         .package(url: "https://github.com/RxSwiftCommunity/RxDataSources.git", from: "5.0.2"),
 //        .package(url: "https://github.com/pointfreeco/swift-dependencies", from: "1.4.0"),
         /// https://github.com/DimaRU/BuildEnvironment
         .package(url: "https://github.com/DimaRU/BuildEnvironment.git", from: "1.0.0"),
-//        .package(path: "../PackageBuildInfo")
-        /// Upstream DimaRU/PackageBuildInfo — vendored at External/PackageBuildInfo (Swift tool; git stderr discarded).
-//        .package(url: "https://github.com/JoeMatt/PackageBuildInfo", branch: "master"),
-        .package(path: "External/PackageBuildInfo"),
         /// Sentry crash reporting. Declared here so the `#if canImport(Sentry)` blocks in
         /// `PVSwiftUI/App Delegate/Bootstrap/` compile against the real SDK in EVERY
         /// configuration — previously the module was only visible in CI archive builds
@@ -125,6 +119,23 @@ let package = Package(
         .package(url: "https://github.com/pointfreeco/swift-snapshot-testing.git", from: "1.17.0")
     ],
     targets: [
+        // Remote consumers cannot resolve nested filesystem dependencies.
+        .target(
+            name: "Reachability",
+            path: "External/Reachability.swift/Sources",
+            resources: [.copy("PrivacyInfo.xcprivacy")],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .executableTarget(
+            name: "PackageBuildInfo",
+            path: "External/PackageBuildInfo/Sources/PackageBuildInfo"
+        ),
+        .plugin(
+            name: "PackageBuildInfoPlugin",
+            capability: .buildTool(),
+            dependencies: ["PackageBuildInfo"],
+            path: "External/PackageBuildInfo/Plugins/PackageBuildInfoPlugin"
+        ),
 
         // MARK: Common - Base
         /// The main target for the base framework.
@@ -183,7 +194,7 @@ let package = Package(
                 .product(name: "PVRcheevos", package: "PVCoreSDK"),
                 .product(name: "PVJIT", package: "PVJIT", condition: .when(platforms: [.iOS, .tvOS, .macCatalyst])),
                 .product(name: "JITManager", package: "PVJIT", condition: .when(platforms: [.iOS, .tvOS, .macCatalyst])),
-                .product(name: "Reachability", package: "reachability.swift"),
+                .target(name: "Reachability"),
                 .byNameItem(name: "DateRangePicker", condition: .when(platforms: [.iOS, .macCatalyst, .watchOS])),
                 .byNameItem(name: "SwipeCellSUI", condition: .when(platforms: [.iOS, .macCatalyst, .watchOS])),
                 .byNameItem(name: "PVUI_AppKit", condition: .when(platforms: [.macOS])),
@@ -219,7 +230,7 @@ let package = Package(
             ] +
             (USE_DISPLAY_LINK ? [.define("USE_DISPLAY_LINK")] : []),
             plugins: [
-                .plugin(name: "PackageBuildInfoPlugin", package: "PackageBuildInfo"),
+                .plugin(name: "PackageBuildInfoPlugin"),
                 .plugin(name: "BuildEnvPlugin", package: "BuildEnvironment")
             ]
         ),
@@ -265,7 +276,7 @@ let package = Package(
                 "FreemiumKit",
                 "PVFeatureFlags",
                 .product(name: "PVCheevos", package: "PVCoreSDK"),
-                .product(name: "Reachability", package: "reachability.swift"),
+                .target(name: "Reachability"),
                 "RxDataSources",
 //                .product(name: "Dependencies", package: "swift-dependencies")
             ],
