@@ -10,7 +10,7 @@ let useWorkspaceLibrary = FileManager.default.fileExists(atPath: libraryManifest
 let libraryIdentity = useWorkspaceLibrary ? "PVLibrary" : "PVLibraryKit"
 let libraryDependency: Package.Dependency = useWorkspaceLibrary
     ? .package(path: "../PVLibrary")
-    : .package(url: "https://github.com/Provenance-Emu/PVLibraryKit.git", revision: "135d17cba6c2694071155dec05b096835ece18ba")
+    : .package(url: "https://github.com/Provenance-Emu/PVLibraryKit.git", revision: "5abdffdd35fc965b4d9678cb78053f291eb702eb")
 
 let USE_DISPLAY_LINK = false
 
