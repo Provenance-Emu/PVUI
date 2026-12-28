@@ -11,7 +11,6 @@ import Foundation
 import PVLogging
 import PVUIBase
 import PVThemes
-import AnimatedGradient
 
 public struct BootupView: View {
     @EnvironmentObject private var appState: AppState

@@ -6,7 +6,6 @@
 //
 
 import SwiftUI
-import AnimatedGradient
 import PVThemes
 import Combine
 import RealmSwift

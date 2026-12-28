@@ -10,23 +10,29 @@ import SwiftUI
 import PVThemes
 import PVUIBase
 import PVHelp
+#if canImport(AnimatedGradient)
 import AnimatedGradient
+#endif
 
 /// Animated gradient background for the NoConsolesView
 public struct PVAnimatedGradient: View {
     @ObservedObject private var themeManager = ThemeManager.shared
     var currentPalette: any UXThemePalette { themeManager.currentPalette }
 
+    private static let colors: [Color] = [.retroPink, .retroPurple, .retroBlue, .retroDarkBlue]
+
     public var body: some View {
-        AnimatedLinearGradient(colors: [
-            Color.retroPink,
-            Color.retroPurple,
-            Color.retroBlue,
-            Color.retroDarkBlue])
+        #if canImport(AnimatedGradient)
+        AnimatedLinearGradient(colors: Self.colors)
         .numberOfSimultaneousColors(3)
         .setAnimation(.bouncy(duration: 5))
         .gradientPoints(start: .topTrailing, end: .bottomLeading)
         .ignoresSafeArea()
+        #else
+        // AnimatedGradient is not linked on native macOS; draw the same colors without the animation.
+        LinearGradient(colors: Self.colors, startPoint: .topTrailing, endPoint: .bottomLeading)
+            .ignoresSafeArea()
+        #endif
     }
 }
 

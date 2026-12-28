@@ -150,7 +150,8 @@ let package = Package(
                 // The TV around the game picture: rules, bundled TVs, the pause-menu switcher.
                 .product(name: "SkinKitBezels", package: "SkinKit"),
                 .product(name: "SkinKitBezelsUI", package: "SkinKit"),
-                "AnimatedGradient",
+                // exyte/AnimatedGradient 1.0.1 does not compile for native macOS (NSColor.getRed returns Void).
+                .byNameItem(name: "AnimatedGradient", condition: .when(platforms: [.iOS, .macCatalyst, .tvOS, .visionOS, .watchOS])),
                 "FloatingButton",
                 "FreemiumKit",
                 "MarkdownView",
@@ -261,7 +262,7 @@ let package = Package(
                 .product(name: "PVLibrary", package: libraryIdentity),
                 "PVThemes",
                 .product(name: "PVWebServerHost", package: "PVLibraryServices"),
-                "MBProgressHUD",
+                .byNameItem(name: "MBProgressHUD", condition: .when(platforms: [.iOS, .macCatalyst, .tvOS, .watchOS])),
                 "FreemiumKit",
                 "PVFeatureFlags",
                 .product(name: "PVCheevos", package: "PVCoreSDK"),
@@ -321,9 +322,10 @@ let package = Package(
                 .product(name: "PVLibrary", package: libraryIdentity),
                 "PVThemes",
                 .product(name: "PVHelp", package: "PVHelp"),
-                "MBProgressHUD",
+                .byNameItem(name: "MBProgressHUD", condition: .when(platforms: [.iOS, .macCatalyst, .tvOS, .watchOS])),
                 "FreemiumKit",
-                "AnimatedGradient",
+                // exyte/AnimatedGradient 1.0.1 does not compile for native macOS (NSColor.getRed returns Void).
+                .byNameItem(name: "AnimatedGradient", condition: .when(platforms: [.iOS, .macCatalyst, .tvOS, .visionOS, .watchOS])),
                 "FloatingButton",
                 "PVFeatureFlags",
                 .product(name: "PVNetplay", package: "PVNetplay", condition: .when(platforms: [.iOS, .tvOS, .macOS, .macCatalyst, .visionOS])),
