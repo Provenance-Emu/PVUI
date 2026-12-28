@@ -7,9 +7,10 @@
 
 import SwiftUI
 import PVThemes
+import PVMediaCache
 import Combine
 import RealmSwift
-#if !os(tvOS)
+#if canImport(DateRangePicker) && canImport(OpenDateInterval)
 import OpenDateInterval
 #endif
 
@@ -65,7 +66,7 @@ public class ContinuesMagementViewModel: ObservableObject {
     @Published private(set) var saveStates: [SaveStateRowViewModel] = []
 
     /// Game image that can be updated
-    @Published public var gameUIImage: UIImage? {
+    @Published public var gameUIImage: ArtworkDownsampler.PlatformImage? {
         didSet {
             headerViewModel.gameUIImage = gameUIImage
         }
@@ -126,7 +127,7 @@ public class ContinuesMagementViewModel: ObservableObject {
             .store(in: &cancellables)
 
         /// Create a publisher that combines all filter criteria
-#if !os(tvOS)
+#if canImport(DateRangePicker) && canImport(OpenDateInterval)
         let filterPublisher = Publishers.CombineLatest5(
             controlsViewModel.$filterFavoritesOnly,
             controlsViewModel.$isAutoSavesEnabled,
@@ -148,7 +149,7 @@ public class ContinuesMagementViewModel: ObservableObject {
             $saveStates,
             filterPublisher
         )
-#if !os(tvOS)
+#if canImport(DateRangePicker) && canImport(OpenDateInterval)
         .map { [weak self] states, filterCriteria in
             let (favoritesOnly, autoSavesEnabled, dateRange, sortAscending, searchText) = filterCriteria
             var filtered = states
@@ -210,7 +211,7 @@ public class ContinuesMagementViewModel: ObservableObject {
             .store(in: &cancellables)
     }
 
-#if !os(tvOS)
+#if canImport(DateRangePicker) && canImport(OpenDateInterval)
     private func applyFilters(
         to states: [SaveStateRowViewModel],
         favoritesOnly: Bool,
@@ -317,7 +318,7 @@ public class ContinuesMagementViewModel: ObservableObject {
         gameTitle: String,
         systemTitle: String,
         numberOfSaves: Int,
-        gameUIImage: UIImage? = nil,
+        gameUIImage: ArtworkDownsampler.PlatformImage? = nil,
         onLoadSave: ((String) -> Void)? = nil
     ) {
         self.driver = driver
@@ -651,13 +652,19 @@ internal struct EmptyStateView: View {
     /// Get the first game from realm for the view model
     let game = testRealm.objects(PVGame.self).first!
 
+    #if os(macOS)
+    let artwork = NSImage(systemSymbolName: "gamecontroller", accessibilityDescription: nil)
+    #else
+    let artwork = UIImage(systemName: "gamecontroller")
+    #endif
+
     /// Create view model with game data
     let viewModel = ContinuesMagementViewModel(
         driver: driver,
         gameTitle: game.title,
         systemTitle: "Game Boy",
         numberOfSaves: game.saveStates.count,
-        gameUIImage: UIImage(systemName: "gamecontroller"),
+        gameUIImage: artwork,
         onLoadSave: { id in
             print("load save \(id)")
         }

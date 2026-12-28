@@ -7,7 +7,7 @@
 
 import SwiftUI
 import PVThemes
-#if !os(tvOS)
+#if canImport(DateRangePicker) && canImport(OpenDateInterval)
 import DateRangePicker
 import OpenDateInterval
 #endif
@@ -24,7 +24,7 @@ public class ContinuesManagementListControlsViewModel: ObservableObject {
     @Published var currentMonth: Int = Calendar.current.component(.month, from: .now)
     /// Current visible year: Int = Calendar.current.component(.year, from: .now)
     @Published var currentYear: Int = Calendar.current.component(.year, from: .now)
-    #if !os(tvOS)
+    #if canImport(DateRangePicker) && canImport(OpenDateInterval)
     /// Date range for filtering
     @Published var dateRange: OpenDateInterval?
     #endif
@@ -61,7 +61,9 @@ public class ContinuesManagementListControlsViewModel: ObservableObject {
     }
 
     var backgroundColor: Color {
-        #if os(tvOS)
+        #if os(macOS)
+        currentPalette.settingsCellBackground?.swiftUIColor ?? Color(nsColor: .windowBackgroundColor)
+        #elseif os(tvOS)
         currentPalette.settingsCellBackground?.swiftUIColor ?? Color.white
         #else
         currentPalette.settingsCellBackground?.swiftUIColor ?? Color(uiColor: .systemBackground)
@@ -76,7 +78,7 @@ public class ContinuesManagementListControlsViewModel: ObservableObject {
         minimumDate = saveStates.map({ $0.saveDate }).min()
         maximumDate = saveStates.map({ $0.saveDate }).max()
 
-        #if !os(tvOS)
+        #if canImport(DateRangePicker) && canImport(OpenDateInterval)
         /// Optionally set initial date range to full range
         dateRange = minimumDate.flatMap { min in
             maximumDate.map { max in
@@ -158,17 +160,17 @@ public struct ContinuesManagementListControlsView: View {
                             )
                     }
 
+                    #if canImport(DateRangePicker) && canImport(OpenDateInterval)
                     /// Date range picker button
                     Button {
                         showingDatePicker.toggle()
                     } label: {
-                        #if !os(tvOS)
                         Image(systemName: viewModel.dateRange != nil ? "calendar.badge.checkmark" : "calendar")
                             .foregroundStyle(
                                 viewModel.currentPalette.defaultTintColor.swiftUIColor ?? .accentColor
                             )
-                        #endif
                     }
+                    #endif
 
                     Divider()
                         .frame(height: 16)
@@ -210,7 +212,7 @@ public struct ContinuesManagementListControlsView: View {
 
                 Spacer()
 
-#if !os(tvOS)
+#if canImport(DateRangePicker) && canImport(OpenDateInterval)
                 /// Date range display
                 if let dateRange = viewModel.dateRange {
                     HStack(spacing: 8) {
@@ -259,7 +261,7 @@ public struct ContinuesManagementListControlsView: View {
             }
         }
         .sheet(isPresented: $showingDatePicker) {
-            #if !os(tvOS)
+            #if canImport(DateRangePicker) && canImport(OpenDateInterval)
             NavigationStack {
                 DateRangePicker(
                     month: $viewModel.currentMonth,
@@ -285,7 +287,7 @@ public struct ContinuesManagementListControlsView: View {
 
 #if DEBUG
 // MARK: - Previews
-@available (iOS 17.0, macOS 10.15, tvOS 17.0, watchOS 6.0, *)
+@available(iOS 17.0, macOS 10.15, tvOS 17.0, watchOS 6.0, *)
 #Preview("List Controls") {
     VStack(spacing: 20) {
         /// Normal mode
@@ -310,7 +312,7 @@ public struct ContinuesManagementListControlsView: View {
     .padding()
 }
 
-@available (iOS 17.0, macOS 10.15, tvOS 17.0, watchOS 6.0, *)
+@available(iOS 17.0, macOS 10.15, tvOS 17.0, watchOS 6.0, *)
 #Preview("Edit Mode", traits: .sizeThatFitsLayout) {
     VStack(spacing: 20) {
         /// Edit mode
@@ -331,7 +333,7 @@ public struct ContinuesManagementListControlsView: View {
     .padding()
 }
 
-@available (iOS 17.0, macOS 10.15, tvOS 17.0, watchOS 6.0, *)
+@available(iOS 17.0, macOS 10.15, tvOS 17.0, watchOS 6.0, *)
 #Preview("Dark Mode") {
     VStack(spacing: 20) {
         let viewModel = ContinuesManagementListControlsViewModel()
@@ -345,7 +347,7 @@ public struct ContinuesManagementListControlsView: View {
     .preferredColorScheme(.dark)
 }
 
-@available (iOS 17.0, macOS 10.15, tvOS 17.0, watchOS 6.0, *)
+@available(iOS 17.0, macOS 10.15, tvOS 17.0, watchOS 6.0, *)
 #Preview("Themes", traits: .sizeThatFitsLayout) {
     Group {
         /// Light theme

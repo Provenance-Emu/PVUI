@@ -7,7 +7,7 @@
 
 import SwiftUI
 import PVThemes
-#if !os(tvOS)
+#if canImport(SwipeCellSUI)
 import SwipeCellSUI
 #endif
 
@@ -437,7 +437,12 @@ public struct SaveStateRowView: View {
             }
         }
         #endif
-#if !os(tvOS)
+#if os(macOS)
+        .contextMenu {
+            Button(viewModel.isPinned ? "Unpin" : "Pin") { viewModel.isPinned.toggle() }
+            Button("Delete", role: .destructive) { viewModel.onDelete?() }
+        }
+#elseif canImport(SwipeCellSUI)
         .swipeCell(
             id: viewModel.id,
             cellWidth: UIScreen.main.bounds.width,
@@ -473,7 +478,7 @@ public struct SaveStateRowView: View {
     }
 
     /// Leading (left) swipe actions
-    #if !os(tvOS)
+    #if canImport(SwipeCellSUI)
     private func leadingSwipeActions() -> [SwipeCellActionItem] {
         [
             SwipeCellActionItem(

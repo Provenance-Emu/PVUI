@@ -6,14 +6,13 @@
 //
 
 import PVLibrary
-import UIKit
 import PVMediaCache
 
 public extension PVSaveState {
     /// Fetch the UI image for the save state
     /// This is a convenience method that uses the PVImageFile+Artwork extension
     /// - Returns: The image if available, nil otherwise
-    func fetchUIImage() -> UIImage? {
+    func fetchUIImage() -> ArtworkDownsampler.PlatformImage? {
         // If there's no image file, return nil
         guard let imageFile = image else {
             return nil
@@ -21,7 +20,7 @@ public extension PVSaveState {
 
         // Use the pathOfCachedImage property from PVImageFile+Artwork
         if let cachedImagePath = imageFile.pathOfCachedImage {
-            return UIImage(contentsOfFile: cachedImagePath.path)
+            return ArtworkDownsampler.PlatformImage(contentsOfFile: cachedImagePath.path)
         }
 
         // If not in cache, try to load directly from the file
@@ -29,7 +28,7 @@ public extension PVSaveState {
             return nil
         }
 
-        let image = UIImage(contentsOfFile: url.path)
+        let image = ArtworkDownsampler.PlatformImage(contentsOfFile: url.path)
 
         // If we loaded an image, store it in the cache for future use
         if let image = image {
@@ -42,7 +41,7 @@ public extension PVSaveState {
     /// Fetch the UI image for the save state asynchronously
     /// This is a convenience method that uses the PVImageFile+Artwork extension
     /// - Returns: The image if available, nil otherwise
-    func fetchUIImageAsync() async -> UIImage? {
+    func fetchUIImageAsync() async -> ArtworkDownsampler.PlatformImage? {
         // If there's no image file, return nil
         guard let imageFile = image else {
             return nil

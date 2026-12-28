@@ -21,10 +21,16 @@ public extension SwiftUI.View {
    }
 }
 
+#if os(macOS)
+public extension NSColor {
+    var swiftUIColor: Color { Color(nsColor: self) }
+}
+#else
 public extension UIColor {
     public var swiftUIColor: Color {
         return Color(self)
     }
 }
+#endif
 
 #endif
