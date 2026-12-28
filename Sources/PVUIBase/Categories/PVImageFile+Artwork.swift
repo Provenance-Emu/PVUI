@@ -5,7 +5,7 @@
 //  Created by Joseph Mattiello on 11/25/24.
 //
 import PVLibrary
-import UIKit
+import PVMediaCache
 
 public extension PVImageFile {
     /// Fetch the image from its local file URL asynchronously.
@@ -15,12 +15,12 @@ public extension PVImageFile {
     ///
     /// Disk I/O and image decoding are performed on a background thread via
     /// `Task.detached` so this is safe to await from the MainActor.
-    public func fetchArtworkFromCache() async -> UIImage? {
+    public func fetchArtworkFromCache() async -> ArtworkDownsampler.PlatformImage? {
         guard let url = url else { return nil }
         let path = url.path
         return await Task.detached(priority: .userInitiated) {
             guard FileManager.default.fileExists(atPath: path) else { return nil }
-            return UIImage(contentsOfFile: path)
+            return ArtworkDownsampler.PlatformImage(contentsOfFile: path)
         }.value
     }
 
