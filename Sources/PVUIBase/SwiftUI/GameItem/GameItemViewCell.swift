@@ -115,6 +115,12 @@ struct GameItemViewCell<Presentable: GameItemPresentable>: View, Equatable {
         max(2, 3 * compactShelfChromeFactor)
     }
 
+    // Grow fixed shelves by the second line so the cover keeps its previous height.
+    private var shelfHeight: CGFloat {
+        let extra = showGameTitles && !wrapsTitle ? marqueeTitleHeight * textScale : 0
+        return PVRowHeight * shelfRowHeightScale + extra
+    }
+
     private var artworkToTitleSpacing: CGFloat {
         max(2, 4 * compactShelfChromeFactor)
     }
@@ -162,8 +168,8 @@ struct GameItemViewCell<Presentable: GameItemPresentable>: View, Equatable {
             }
             .consoleWidget(.card)
             .if(constrainHeight) { view in
-                view.frame(minHeight: PVRowHeight * shelfRowHeightScale,
-                           maxHeight: wrapsTitle ? nil : PVRowHeight * shelfRowHeightScale,
+                view.frame(minHeight: shelfHeight,
+                           maxHeight: wrapsTitle ? nil : shelfHeight,
                            alignment: .bottom)
             }
             .onPreferenceChange(ArtworkDynamicWidthPreferenceKey.self) { width in

@@ -1579,7 +1579,7 @@ extension ConsoleGamesView {
             },
             settingsContext: .console(console),
             usesCompactMenu: true,
-            gameCount: allGamesModels.count,
+            gameCount: filteredGamesModels.count,
             pageTitle: compactSystemSummary?.title,
             pageSubtitle: compactSystemSummary?.subtitle,
             filterText: compactFilterText,

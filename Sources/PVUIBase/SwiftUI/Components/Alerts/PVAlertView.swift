@@ -101,10 +101,10 @@ public struct PVAlertView: View {
             .padding(10)
             .background(
                 RoundedRectangle(cornerRadius: 8)
-                    .fill(Color.retroBlack.opacity(0.7))
+                    .fill(console?.fieldBackground ?? Color.retroBlack.opacity(0.7))
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
-                            .strokeBorder(RetroPauseChrome.chromeBorder, lineWidth: RetroPauseChrome.panelStrokeLineWidth)
+                            .strokeBorder(console?.ink.opacity(0.3) ?? RetroPauseChrome.chromeBorder, lineWidth: RetroPauseChrome.panelStrokeLineWidth)
                     )
             )
             .padding(.horizontal, 20)
@@ -112,7 +112,7 @@ public struct PVAlertView: View {
         if let toggle = alert.toggle {
             Toggle(toggle.title, isOn: $toggleValue)
                 .foregroundColor(console?.ink ?? .white)
-                .tint(.retroPink)
+                .tint(console?.accent ?? .retroPink)
                 .padding(.horizontal, 20)
         }
     }

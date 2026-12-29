@@ -154,7 +154,7 @@ struct GamesDisplayOptionsView: SwiftUI.View {
                                         .focused($isFilterFocused)
                                         #if os(iOS)
                                         .preference(key: LibraryLayoutActivity.self,
-                                                    value: isFilterFocused ? .editing : (filterText.wrappedValue.isEmpty ? [] : .filtering))
+                                                    value: isFilterFocused ? .editing : (filterText.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [] : .filtering))
                                         #endif
                                         .onSubmit { isFilterFocused = false }
                                         .task(id: filterFocusRequest?.wrappedValue == true) {

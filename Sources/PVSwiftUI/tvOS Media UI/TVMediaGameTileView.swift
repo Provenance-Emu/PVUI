@@ -162,7 +162,7 @@ struct TVMediaGameTileView<MenuContent: View>: View {
                     .font(.system(size: 15, weight: isFocused ? .semibold : .medium, design: .default))
                     .tracking(0.3)
                     .foregroundStyle(console?.ink ?? Color(themeManager.currentPalette.gameLibraryCellText).opacity(isFocused ? 1 : 0.85))
-                    .lineLimit(nil)
+                    .lineLimit(console == nil && !isFocused ? 2 : nil)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(width: tileWidth)
