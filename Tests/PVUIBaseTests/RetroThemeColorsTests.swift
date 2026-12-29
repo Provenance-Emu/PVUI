@@ -1,3 +1,5 @@
+import Foundation
+import SwiftUI
 import Testing
 import UIKit
 import PVThemes
@@ -18,12 +20,39 @@ struct RetroThemeColorsTests {
         }
     }
 
+    @Test("Library cells reuse resolved colors after decoding the saved style and appearance")
+    func libraryPaletteColors() throws {
+        for style in PauseInterfaceStyle.allCases where style != .classic {
+            for dark in [true, false] {
+                let palette = try #require(ConsoleInterfacePalette(style: style, dark: dark))
+                let data = try JSONEncoder().encode(palette)
+                let fields = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+                #expect(Set(fields.keys) == ["preference", "dark"])
+                #expect(fields["preference"] as? String == style.rawValue)
+                #expect(fields["dark"] as? Bool == dark)
+
+                let decoded = try JSONDecoder().decode(ConsoleInterfacePalette.self, from: data)
+                let theme = try #require(style.theme).resolved(for: dark ? .dark : .light)
+                #expect(decoded == palette)
+                let current: any UXThemePalette = decoded
+                #expect(current.gameLibraryText == UIColor(theme.color(.text)))
+                #expect(current.gameLibraryBackground == UIColor(theme.color(.surface)))
+                #expect(current.defaultTintColor == UIColor(theme.color(.accent)))
+                #expect(current.gameLibraryText === current.gameLibraryText)
+                #expect(current.gameLibraryBackground === current.gameLibraryHeaderBackground)
+                #expect(current.defaultTintColor === current.menuIconTint)
+            }
+        }
+    }
+
     @Test("A same-scheme host replacement reinstalls the style, Classic restores the native palette")
     func interfacePaletteTransitions() throws {
         let saved = ProvenanceThemes.dark.palette
         let deck = try #require(ConsoleInterfacePalette(style: .woodgrain, dark: saved.dark))
+        let bubble = try #require(ConsoleInterfacePalette(style: .bubble2000, dark: saved.dark))
         #expect(InterfacePaletteUpdate(style: .woodgrain, current: saved) == .install(deck))
         #expect(InterfacePaletteUpdate(style: .woodgrain, current: deck) == .unchanged)
+        #expect(InterfacePaletteUpdate(style: .bubble2000, current: deck) == .install(bubble))
         #expect(InterfacePaletteUpdate(style: .classic, current: deck) == .restoreSaved)
         #expect(InterfacePaletteUpdate(style: .classic, current: saved) == .unchanged)
     }

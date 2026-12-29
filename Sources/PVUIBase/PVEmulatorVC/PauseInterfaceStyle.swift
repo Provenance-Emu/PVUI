@@ -45,26 +45,43 @@ extension PauseMenuTile {
     var usesDestructiveTint: Bool { id == "quit" || colorKey == .red }
 }
 
-
 /// Resolve SkinKit tokens for the active scheme. This palette is transient and never
 /// replaces the saved ThemeOption or the user's custom color document.
 struct ConsoleInterfacePalette: UXThemePalette {
     let preference: String
     let dark: Bool
+    let name: String
+    let defaultTintColor: UIColor
+    let gameLibraryBackground: UIColor
+    let gameLibraryText: UIColor
+
+    private enum CodingKeys: String, CodingKey { case preference, dark }
 
     init?(style: PauseInterfaceStyle, dark: Bool) {
-        guard style.theme != nil else { return nil }
-        preference = style.rawValue
-        self.dark = dark
+        guard let theme = style.theme else { return nil }
+        self.init(preference: style.rawValue, dark: dark, name: style.title, theme: theme)
     }
 
-    private var style: PauseInterfaceStyle { PauseInterfaceStyle(storedValue: preference) }
-    private var theme: WidgetTheme { (style.theme ?? .afterglow).resolved(for: dark ? .dark : .light) }
-    var name: String { style.title }
-    var defaultTintColor: UIColor { UIColor(theme.color(.accent)) }
-    var gameLibraryBackground: UIColor { UIColor(theme.color(.surface)) }
-    var gameLibraryText: UIColor { UIColor(theme.color(.text)) }
-    var gameLibraryHeaderBackground: UIColor { UIColor(theme.color(.surface)) }
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let preference = try values.decode(String.self, forKey: .preference)
+        let dark = try values.decode(Bool.self, forKey: .dark)
+        let style = PauseInterfaceStyle(storedValue: preference)
+        self.init(preference: preference, dark: dark, name: style.title, theme: style.theme ?? .afterglow)
+    }
+
+    private init(preference: String, dark: Bool, name: String, theme: WidgetTheme) {
+        self.preference = preference
+        self.dark = dark
+        self.name = name
+        // Library cells read these repeatedly. Resolve the scheme and bridge to UIKit once per palette.
+        let resolved = theme.resolved(for: dark ? .dark : .light)
+        defaultTintColor = UIColor(resolved.color(.accent))
+        gameLibraryBackground = UIColor(resolved.color(.surface))
+        gameLibraryText = UIColor(resolved.color(.text))
+    }
+
+    var gameLibraryHeaderBackground: UIColor { gameLibraryBackground }
     var gameLibraryHeaderText: UIColor { gameLibraryText }
     var gameLibraryCellBackground: UIColor? { gameLibraryHeaderBackground }
     var settingsCellBackground: UIColor? { gameLibraryHeaderBackground }
@@ -140,8 +157,10 @@ enum InterfacePaletteUpdate: Equatable {
 
     init(style: PauseInterfaceStyle, current: any UXThemePalette) {
         let active = current as? ConsoleInterfacePalette
-        if let desired = ConsoleInterfacePalette(style: style, dark: current.dark) {
-            self = desired.preference == active?.preference ? .unchanged : .install(desired)
+        if active?.preference == style.rawValue, style != .classic {
+            self = .unchanged
+        } else if let desired = ConsoleInterfacePalette(style: style, dark: current.dark) {
+            self = .install(desired)
         } else {
             self = active == nil ? .unchanged : .restoreSaved
         }
