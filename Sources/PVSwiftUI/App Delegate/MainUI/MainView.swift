@@ -22,6 +22,11 @@ struct LibraryLayoutActivity: OptionSet, PreferenceKey {
     static let filtering = Self(rawValue: 1 << 1)
     static let editing = Self(rawValue: 1 << 2)
 
+    /// Retained tabs can keep their own query. Only a visible filter delays a layout switch.
+    func forTab(isActive: Bool) -> Self {
+        isActive ? self : subtracting([.editing, .filtering])
+    }
+
     static var defaultValue: Self { [] }
     static func reduce(value: inout Self, nextValue: () -> Self) {
         value.formUnion(nextValue())

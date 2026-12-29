@@ -198,7 +198,7 @@ struct HomeView: SwiftUI.View {
 
     private var isLibraryCompletelyEmpty: Bool {
         // If the view model arrays are populated, trust them.
-        guard allGames.isEmpty,
+        guard homeViewModel.allGamesModels.isEmpty,
               recentlyPlayedGames.isEmpty,
               favorites.isEmpty,
               mostPlayed.isEmpty,
@@ -224,13 +224,14 @@ struct HomeView: SwiftUI.View {
     }
 
     var body: some SwiftUI.View {
+        let matches = allGames
         Group {
             VStack(spacing: 0) {
                 // `desktopLibraryContentColumn()` is identity off-Mac; on a desktop window it
                 // clamps + centers each band so the toolbar, import panel and scroll content
                 // all share one content column instead of stretching edge to edge.
                 if !usesCompactChrome {
-                    displayOptionsView()
+                    displayOptionsView(count: matches.count)
                         .desktopLibraryContentColumn()
                 }
 
@@ -250,7 +251,7 @@ struct HomeView: SwiftUI.View {
                     ScrollViewReader { proxy in
                         LazyVStack {
                             if usesCompactChrome {
-                                displayOptionsView()
+                                displayOptionsView(count: matches.count)
                             }
                             if bootupStateManager.isBootupCompleted && isLibraryCompletelyEmpty {
                                 cloudSyncUpsell()
@@ -268,13 +269,13 @@ struct HomeView: SwiftUI.View {
                                     gameShelves
                                 }
                             }
-                            if usesCompactChrome && !allGames.isEmpty {
+                            if usesCompactChrome && !matches.isEmpty {
                                 HStack(spacing: 8) {
                                     Text(viewModel.libraryDestination == .home ? String(localized: "All Games") : viewModel.libraryDestination.title)
                                         .foregroundStyle(themeManager.currentPalette.gameLibraryText.swiftUIColor.opacity(0.86))
                                         .font(.subheadline.weight(.semibold))
                                     if usesCompactPhoneLayout {
-                                        Text(LibraryLayout.gameCountText(allGames.count))
+                                        Text(LibraryLayout.gameCountText(matches.count))
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                     }
@@ -284,15 +285,15 @@ struct HomeView: SwiftUI.View {
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 3)
                             }
-                            if allGames.isEmpty && !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            if matches.isEmpty && !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                 Text("No games match this filter")
                                     .foregroundStyle(.secondary)
                                     .padding()
                             } else if viewModel.viewGamesAsGrid {
-                                showGamesGrid(allGames)
+                                showGamesGrid(matches)
                                     .id("section_allgames")
                             } else {
-                                showGamesList(allGames)
+                                showGamesList(matches)
                                     .id("section_allgames")
                             }
                             if showsShelves && usesCompactPhoneLayout {
@@ -835,7 +836,7 @@ struct HomeView: SwiftUI.View {
     }
 
     @ViewBuilder
-    private func displayOptionsView() -> some View {
+    private func displayOptionsView(count: Int) -> some View {
         GamesDisplayOptionsView(
             viewModel: viewModel,
             showImportStatusView: $showImportStatusView,
@@ -857,9 +858,9 @@ struct HomeView: SwiftUI.View {
             },
             settingsContext: .home,
             usesCompactMenu: true,
-            gameCount: unfilteredGames.count,
+            gameCount: count,
             pageTitle: viewModel.libraryDestination == .home ? String(localized: "Library") : viewModel.libraryDestination.title,
-            pageSubtitle: LibraryLayout.gameCountText(allGames.count),
+            pageSubtitle: LibraryLayout.gameCountText(count),
             filterText: isSearchFieldVisible ? $librarySearch.query : nil,
             filterFocusRequest: $filterFocusRequest,
             filterEscapeAction: { viewModel.showsLibrarySearch = false },
@@ -870,6 +871,9 @@ struct HomeView: SwiftUI.View {
             },
             toggleViewTypeAction: { viewModel.viewGamesAsGrid.toggle() }
         )
+        .transformPreference(LibraryLayoutActivity.self) { activity in
+            activity = activity.forTab(isActive: isActiveTab)
+        }
         .clipShape(RoundedRectangle(cornerRadius: RetroPauseChrome.panelCornerRadius))
         // On a phone the bar lines up with the console pages' bar and the system selector.
         .padding(.horizontal, usesCompactChrome ? LibraryLayout.chromeHorizontalInset : 24)
