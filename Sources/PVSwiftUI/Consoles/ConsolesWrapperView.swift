@@ -66,6 +66,7 @@ enum LibraryConsoleQuery {
 
 @available(iOS 14, tvOS 14, *)
 struct ConsolesWrapperView: SwiftUI.View {
+    @State private var isEditingFilter = false
     @Environment(\.libraryBottomSafeAreaInset) private var bottomSafeAreaInset
 
     /// Stable value type for tab metadata so view state does not retain live
@@ -504,7 +505,10 @@ struct ConsolesWrapperView: SwiftUI.View {
         }
         #if os(iOS)
         .tabViewStyle(.page(indexDisplayMode: .never))
-        .environment(\.libraryBottomOverlayClearance, max(floatingSelectorClearance, bottomSafeAreaInset))
+        // The keyboard already reduces the available height. Reapplying its
+        // inset to the selector would float it over the first search result.
+        .onPreferenceChange(LibraryLayoutActivity.self) { isEditingFilter = $0.contains(.editing) }
+        .environment(\.libraryBottomOverlayClearance, isEditingFilter ? 0 : max(floatingSelectorClearance, bottomSafeAreaInset))
         .overlay(alignment: .bottom) {
             if floatingSelectorClearance > 0 {
                 FloatingSystemSelector(items: systemSelectorItems, selection: binding)
@@ -525,7 +529,8 @@ struct ConsolesWrapperView: SwiftUI.View {
 
     #if os(iOS)
     private var floatingSelectorClearance: CGFloat {
-        LibraryLayout.usesCompactPhoneChrome(verticalSizeClass) ? selectorMetrics.clearance + bottomSafeAreaInset : 0
+        guard !isEditingFilter, LibraryLayout.usesCompactPhoneChrome(verticalSizeClass) else { return 0 }
+        return selectorMetrics.clearance + bottomSafeAreaInset
     }
 
     private var systemSelectorItems: [FloatingSystemSelectorItem] {

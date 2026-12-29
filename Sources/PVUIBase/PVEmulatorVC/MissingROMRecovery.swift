@@ -6,6 +6,8 @@
 //  sharing code (PVSwiftUI), so the app registers a recoverer at startup.
 //
 
+import SkinKitWidgets
+import PVThemes
 import UIKit
 
 public enum MissingROMRecoveryOutcome: Sendable, Equatable {
@@ -139,6 +141,7 @@ final class MissingROMRecoveryPresenter {
             self?.onCancel?()
         })
         statusAlert = alert
+        alert.applyConsoleTint(ThemeManager.shared.settingsConsoleStyle)
         host.present(alert, animated: false)
     }
 

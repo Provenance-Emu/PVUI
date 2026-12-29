@@ -13,6 +13,21 @@ import PVUIBase
 import PVThemes
 import PVSettings
 
+/// Keep the presenting library alive during a controller or orientation change.
+/// Wait for settings to close and any active filter to clear before replacing
+/// the view hierarchy that owns the query and its keyboard focus.
+struct LibraryLayoutActivity: OptionSet, PreferenceKey {
+    let rawValue: Int
+    static let settings = Self(rawValue: 1 << 0)
+    static let filtering = Self(rawValue: 1 << 1)
+    static let editing = Self(rawValue: 1 << 2)
+
+    static var defaultValue: Self { [] }
+    static func reduce(value: inout Self, nextValue: () -> Self) {
+        value.formUnion(nextValue())
+    }
+}
+
 struct MainView: View {
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var appServices: PVApplicationServices
@@ -31,6 +46,7 @@ struct MainView: View {
     // view creates and owns the instance's lifetime, which is wrong for a .shared).
     @ObservedObject private var gamepadManager = GamepadManager.shared
     @State private var effectiveUseTVMedia: Bool = false
+    @State private var libraryLayoutInUse = false
     @State private var disconnectTask: Task<Void, Never>?
     @Default(.controllerStyleNavigation) private var controllerStyleNavigation
 #endif
@@ -41,7 +57,7 @@ struct MainView: View {
             // The whole window, not the area left beside the keyboard: an on-screen keyboard
             // shrinks `proxy.size` below the media layout's minimum height, which dropped the
             // layout and tore down any sheet over it each time a text field was focused.
-            let rawUseTVMedia = shouldUseTVMediaUI(in: Self.windowSize(of: proxy))
+            let rawUseTVMedia = !libraryLayoutInUse && shouldUseTVMediaUI(in: Self.windowSize(of: proxy))
             let useTVMedia = effectiveUseTVMedia
 #endif
             ZStack {
@@ -52,6 +68,7 @@ struct MainView: View {
 #if os(iOS)
                 iOSContentView(useTVMedia: useTVMedia)
                     .animation(.easeInOut(duration: 0.32), value: useTVMedia)
+                    .onPreferenceChange(LibraryLayoutActivity.self) { libraryLayoutInUse = !$0.isEmpty }
                     .onAppear { effectiveUseTVMedia = rawUseTVMedia }
                     .onChange(of: rawUseTVMedia) { newValue in
                         handleTVMediaChange(newValue)

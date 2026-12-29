@@ -1,3 +1,4 @@
+import SkinKitWidgets
 import SwiftUI
 import PVLibrary
 import PVUIBase
@@ -11,6 +12,7 @@ import Defaults
 /// Scales elegantly on focus with neon glow effects
 @available(tvOS 16.0, *)
 struct TVMediaGameTileView<MenuContent: View>: View {
+    @Environment(\.appConsoleStyle) private var console
     @ObservedObject private var themeManager = ThemeManager.shared
     let game: PVGame
     let titleFont: Font
@@ -159,14 +161,16 @@ struct TVMediaGameTileView<MenuContent: View>: View {
                 Text(game.title)
                     .font(.system(size: 15, weight: isFocused ? .semibold : .medium, design: .default))
                     .tracking(0.3)
-                    .foregroundStyle(Color(themeManager.currentPalette.gameLibraryCellText).opacity(isFocused ? 1 : 0.85))
-                    .lineLimit(2)
+                    .foregroundStyle(console?.ink ?? Color(themeManager.currentPalette.gameLibraryCellText).opacity(isFocused ? 1 : 0.85))
+                    .lineLimit(nil)
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(width: tileWidth)
-                    .padding(.top, 14)
+                    .padding(.top, console == nil ? 14 : 8)
                     .padding(.horizontal, 4)
                     .shadow(color: isFocused ? Color.retroPink.opacity(0.6) : .clear, radius: 6)
             }
+            .consoleWidget(.card)
         }
         .buttonStyle(TVMediaTileButtonStyle(isFocused: isFocused))
         .tvMediaFocusable()

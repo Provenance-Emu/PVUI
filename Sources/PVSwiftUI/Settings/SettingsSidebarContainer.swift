@@ -32,6 +32,7 @@ struct SettingsSidebarContainer<PaneContent: View>: View {
 
     @Environment(\.settingsPlatform) private var platform
     @Environment(\.consoleSettingsStyle) private var console
+    @Environment(\.appConsoleStyle) private var appConsole
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @ObservedObject private var themeManager = ThemeManager.shared
 
@@ -109,6 +110,7 @@ struct SettingsSidebarContainer<PaneContent: View>: View {
                 }
             }
         }
+        .consoleScreen("Provenance")
     }
 
     // MARK: Header
@@ -121,6 +123,7 @@ struct SettingsSidebarContainer<PaneContent: View>: View {
                         .font(.body.weight(.semibold))
                         .foregroundColor(.retroPink)
                         .frame(minWidth: 44, minHeight: 44)
+                        .consoleToolLabel()
                         .contentShape(Rectangle())
                 }
                 .controllerButtonStyle(.plain)
@@ -137,19 +140,21 @@ struct SettingsSidebarContainer<PaneContent: View>: View {
                         .font(.body.weight(.semibold))
                         .foregroundColor(.retroBlue)
                         .frame(minWidth: 44, minHeight: 44)
+                        .consoleToolLabel()
                         .contentShape(Rectangle())
                 }
                 .controllerButtonStyle(.plain)
             }
         }
         .padding(.horizontal, 24)
-        .padding(.top, 16)
-        .padding(.bottom, 10)
+        .padding(.top, appConsole == nil ? 16 : 6)
+        .padding(.bottom, appConsole == nil ? 10 : 6)
+        .consoleNavigationSurface()
         .background(surfaceColor.opacity(0.6))
         .overlay(alignment: .bottom) {
             LinearGradient(colors: [.retroPink, .retroPurple, .retroBlue], startPoint: .leading, endPoint: .trailing)
                 .frame(height: 1)
-                .opacity(0.6)
+                .opacity(appConsole == nil ? 0.6 : 0)
         }
     }
 
@@ -187,11 +192,12 @@ struct SettingsSidebarContainer<PaneContent: View>: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .foregroundColor(isSelected ? (console?.accent ?? .retroPink) : textColor)
         .background(
             RoundedRectangle(cornerRadius: 8)
-                .fill(isSelected ? (console?.accent ?? Color.retroPink).opacity(0.2) : Color.clear)
+                .fill(appConsole == nil && isSelected ? (console?.accent ?? Color.retroPink).opacity(0.2) : Color.clear)
         )
+        .consoleNavigationKey(selected: isSelected)
+        .foregroundColor(appConsole != nil ? nil : (isSelected ? (console?.accent ?? .retroPink) : textColor))
         .contentShape(Rectangle())
     }
 
@@ -244,10 +250,11 @@ struct SettingsSidebarContainer<PaneContent: View>: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .foregroundColor(isSelected ? Color(themeManager.currentPalette.gameLibraryBackground) : textColor)
         .background(
-            Capsule().fill(isSelected ? Color.retroPink : surfaceColor)
+            Capsule().fill(appConsole == nil ? (isSelected ? Color.retroPink : surfaceColor) : Color.clear)
         )
+        .consoleNavigationKey(selected: isSelected)
+        .foregroundColor(appConsole == nil ? (isSelected ? Color(themeManager.currentPalette.gameLibraryBackground) : textColor) : nil)
         .contentShape(Capsule())
     }
 
@@ -379,6 +386,7 @@ struct SettingsPaneSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
+                .consoleSectionLabel()
                 .font(.title2.bold())
                 .foregroundColor(.retroPink)
                 .accessibilityAddTraits(.isHeader)

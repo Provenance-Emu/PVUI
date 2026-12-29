@@ -21,6 +21,8 @@
 // Copyright © 2026 Provenance Emu. All rights reserved.
 
 #if os(iOS)
+import SkinKitWidgets
+import PVThemes
 import UIKit
 import SwiftUI
 import RealmSwift
@@ -164,6 +166,7 @@ extension PVEmulatorViewController {
         alert.addAction(UIAlertAction(title: "Quit", style: .destructive) { [weak self] _ in
             self?.quitFromMenuBar()
         })
+        alert.applyConsoleTint(ThemeManager.shared.settingsConsoleStyle)
         present(alert, animated: true)
         #else
         quitFromMenuBar()

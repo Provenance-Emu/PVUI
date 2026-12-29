@@ -764,6 +764,7 @@ public struct PVSettingsView: View {
         .navigationViewStyle(StackNavigationViewStyle())
         .controllerFocusableButtons()
         .consoleSettings(themeManager.settingsConsoleStyle)
+        .consoleNavigationBars()
         .fontDesign(themeManager.settingsConsoleStyle?.type)
         .tint(Color(themeManager.currentPalette.defaultTintColor))
         .environment(\.colorScheme, themeManager.currentPalette.dark ? .dark : .light)
@@ -967,6 +968,7 @@ public struct PVSettingsView: View {
 
 /// Row View for Settings with retrowave styling
 struct SettingsRow: View {
+    @Environment(\.appConsoleStyle) private var console
     let title: String
     var subtitle: String? = nil
     var value: String? = nil
@@ -997,6 +999,55 @@ struct SettingsRow: View {
     }
 
     var body: some View {
+        if let console {
+            HStack(spacing: 12) {
+                if let icon {
+                    icon.image.resizable().scaledToFit()
+                        .frame(width: 22, height: 22)
+                        .foregroundStyle(console.accent)
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.headline)
+                    if let subtitle {
+                        Text(subtitle).font(.footnote).foregroundStyle(console.ink.opacity(0.8))
+                            .lineLimit(effectiveSubtitleLineLimit)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if let value {
+                    Text(value).font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .consoleKey(.badge, style: console)
+                }
+                #if os(tvOS)
+                if showChevron {
+                    Image(systemName: "chevron.right").font(.caption.bold()).accessibilityHidden(true)
+                }
+                #endif
+            }
+            .frame(minHeight: 44)
+            .consoleWidget(.row)
+            .contentShape(Rectangle())
+            #if os(tvOS)
+            .overlay {
+                if isFocused {
+                    RoundedRectangle(cornerRadius: 12).strokeBorder(console.accent, lineWidth: 3)
+                        .allowsHitTesting(false)
+                }
+            }
+            #else
+            .background(console.accent.opacity(isHovered ? 0.12 : 0))
+            .onHover { isHovered = $0 }
+            #endif
+        } else {
+            originalRow
+        }
+    }
+
+    private var originalRow: some View {
         HStack(spacing: 16) {
             // Icon with retrowave styling
             if let icon = icon {
@@ -1203,6 +1254,7 @@ struct SettingsSubheading: View {
 /// selected value, so the row's title and description would disappear.
 /// On tvOS the whole row is one focusable link into a `TVOSSettingsChoiceView`, so the row highlights on focus.
 private struct SettingsMenuPickerRow<Value: Hashable>: View {
+    @Environment(\.appConsoleStyle) private var console
     let title: String
     let subtitle: String?
     /// SF Symbol name; tvOS also heads the choice list with it.
@@ -1224,14 +1276,22 @@ private struct SettingsMenuPickerRow<Value: Hashable>: View {
         #else
         HStack {
             SettingsRow(title: title, subtitle: subtitle, icon: .sfSymbol(symbol), showChevron: false)
-            Picker(title, selection: $selection) {
-                ForEach(choices, id: \.self) { choice in
-                    Text(label(choice)).tag(choice)
+            if let console {
+                ConsolePicker(console, title: title, value: label(selection), selection: $selection) {
+                    ForEach(choices, id: \.self) { choice in
+                        Text(label(choice)).tag(choice)
+                    }
                 }
+            } else {
+                Picker(title, selection: $selection) {
+                    ForEach(choices, id: \.self) { choice in
+                        Text(label(choice)).tag(choice)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .tint(.retroPink)
             }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .tint(.retroPink)
         }
         #endif
     }

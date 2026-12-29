@@ -5,11 +5,17 @@
 //  Created by Joseph Mattiello on 4/1/25.
 //
 
+import SkinKitWidgets
 import SwiftUI
 import PVThemes
 
 /// A custom slider with retrowave styling
 public struct RetroWaveSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryFloatingPoint {
+    @Environment(\.appConsoleStyle) private var console
+    private var trackEdge: Color { console?.ink ?? RetroTheme.retroBlue }
+    private var activeTint: Color { console?.accent ?? RetroTheme.retroPink }
+    private var idleTint: Color { console?.ink ?? RetroTheme.retroPurple }
+
     @Binding var value: Value
     let range: ClosedRange<Value>
     let step: Value.Stride
@@ -107,7 +113,7 @@ public struct RetroWaveSlider<Value: BinaryFloatingPoint>: View where Value.Stri
                 if let label = label {
                     label()
                         .font(.caption)
-                        .foregroundColor(.retroText)
+                        .foregroundColor(console?.ink ?? .retroText)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 
@@ -115,11 +121,11 @@ public struct RetroWaveSlider<Value: BinaryFloatingPoint>: View where Value.Stri
                 ZStack(alignment: .leading) {
                     // Track background
                     Capsule()
-                        .fill(Color.retroBlack.opacity(0.6))
+                        .fill(console?.ink.opacity(0.15) ?? Color.retroBlack.opacity(0.6))
                         .frame(height: 8)
                         .overlay(
                             Capsule()
-                                .strokeBorder(RetroTheme.retroBlue.opacity(0.5), lineWidth: 1)
+                                .strokeBorder(trackEdge.opacity(0.5), lineWidth: 1)
                         )
                     
                     // Filled track
@@ -127,7 +133,7 @@ public struct RetroWaveSlider<Value: BinaryFloatingPoint>: View where Value.Stri
                     Capsule()
                         .fill(
                             LinearGradient(
-                                gradient: Gradient(colors: [RetroTheme.retroPink, RetroTheme.retroPurple]),
+                                gradient: Gradient(colors: [activeTint, idleTint]),
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )
@@ -136,18 +142,28 @@ public struct RetroWaveSlider<Value: BinaryFloatingPoint>: View where Value.Stri
                     
                     // Thumb
                     let thumbPosition = calculateThumbPosition(in: geo)
-                    Circle()
-                        .fill(Color.white)
-                        .frame(width: 24, height: 24)
-                        .shadow(color: isEditing ? RetroTheme.retroPink : RetroTheme.retroPurple.opacity(0.7), 
-                                radius: isEditing ? 6 : 4)
-                        .overlay(
+                    Group {
+                        if let console {
                             Circle()
-                                .strokeBorder(
-                                    isEditing ? RetroTheme.retroPink : RetroTheme.retroPurple,
-                                    lineWidth: 2
+                                .fill(RadialGradient(colors: [.white, console.accent, console.ink],
+                                                     center: UnitPoint(x: 0.32, y: 0.24), startRadius: 1, endRadius: 20))
+                                .overlay { Circle().strokeBorder(console.ink.opacity(0.55)) }
+                                .frame(width: 24, height: 24)
+                        } else {
+                            Circle()
+                                .fill(Color.white)
+                                .frame(width: 24, height: 24)
+                                .shadow(color: isEditing ? activeTint : idleTint.opacity(0.7),
+                                        radius: isEditing ? 6 : 4)
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(
+                                            isEditing ? activeTint : idleTint,
+                                            lineWidth: 2
+                                        )
                                 )
-                        )
+                        }
+                    }
                         .position(x: thumbPosition, y: 12) // Position using absolute coordinates
                 }
                 .frame(height: 24) // Height for the slider track
@@ -185,11 +201,11 @@ public struct RetroWaveSlider<Value: BinaryFloatingPoint>: View where Value.Stri
                     if let minLabel = minimumValueLabel {
                         minLabel()
                             .font(.caption)
-                            .foregroundColor(RetroTheme.retroBlue)
+                            .foregroundColor(trackEdge)
                     } else {
                         Text(formatValue(range.lowerBound))
                             .font(.caption)
-                            .foregroundColor(RetroTheme.retroBlue)
+                            .foregroundColor(trackEdge)
                     }
                     
                     Spacer()
@@ -197,8 +213,8 @@ public struct RetroWaveSlider<Value: BinaryFloatingPoint>: View where Value.Stri
                     // Current value in the middle
                     Text(formatValue(value))
                         .font(.caption.bold())
-                        .foregroundColor(isEditing ? RetroTheme.retroPink : .white)
-                        .shadow(color: isEditing ? RetroTheme.retroPink.opacity(glowOpacity) : Color.clear, radius: 4)
+                        .foregroundColor(isEditing ? activeTint : (console?.ink ?? .white))
+                        .shadow(color: isEditing ? activeTint.opacity(glowOpacity) : Color.clear, radius: 4)
                     
                     Spacer()
                     
@@ -206,11 +222,11 @@ public struct RetroWaveSlider<Value: BinaryFloatingPoint>: View where Value.Stri
                     if let maxLabel = maximumValueLabel {
                         maxLabel()
                             .font(.caption)
-                            .foregroundColor(RetroTheme.retroBlue)
+                            .foregroundColor(trackEdge)
                     } else {
                         Text(formatValue(range.upperBound))
                             .font(.caption)
-                            .foregroundColor(RetroTheme.retroBlue)
+                            .foregroundColor(trackEdge)
                     }
                     
                     // Trailing icon (if provided)
@@ -245,11 +261,11 @@ public struct RetroWaveSlider<Value: BinaryFloatingPoint>: View where Value.Stri
         .overlay(
             RoundedRectangle(cornerRadius: 8)
                 .strokeBorder(
-                    isSliderFocused ? RetroTheme.retroPink : Color.clear,
+                    isSliderFocused ? activeTint : Color.clear,
                     lineWidth: 2
                 )
                 .shadow(
-                    color: isSliderFocused ? RetroTheme.retroPink.opacity(0.5) : Color.clear,
+                    color: isSliderFocused ? activeTint.opacity(0.5) : Color.clear,
                     radius: 8
                 )
         )

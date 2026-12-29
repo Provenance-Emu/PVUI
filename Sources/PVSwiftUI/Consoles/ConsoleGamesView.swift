@@ -1516,7 +1516,7 @@ extension ConsoleGamesView {
     /// The compact bar replaces the separate system heading only on iOS.
     private var compactSystemSummary: (title: String, subtitle: String)? {
         #if os(iOS)
-        (console.name, "\(LibraryLayout.gameCountText(allGamesModels.count)) · \(console.manufacturer)")
+        (console.name, "\(LibraryLayout.gameCountText(filteredGamesModels.count)) · \(console.manufacturer)")
         #else
         nil
         #endif
@@ -1699,7 +1699,7 @@ extension ConsoleGamesView {
             if !usesCompactPhoneChrome {
                 Spacer(minLength: 0)
             }
-            Text(usesCompactPhoneChrome ? LibraryLayout.gameCountText(allGamesModels.count) : "\(allGamesModels.count)")
+            Text(usesCompactPhoneChrome ? LibraryLayout.gameCountText(filteredGamesModels.count) : "\(filteredGamesModels.count)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if usesCompactPhoneChrome {

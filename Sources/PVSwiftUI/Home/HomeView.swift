@@ -9,6 +9,7 @@
 #if canImport(SwiftUI)
 import Foundation
 import SwiftUI
+import SkinKitWidgets
 import RealmSwift
 import PVLibrary
 import PVFileSystem
@@ -273,11 +274,12 @@ struct HomeView: SwiftUI.View {
                                         .foregroundStyle(themeManager.currentPalette.gameLibraryText.swiftUIColor.opacity(0.86))
                                         .font(.subheadline.weight(.semibold))
                                     if usesCompactPhoneLayout {
-                                        Text(LibraryLayout.gameCountText(unfilteredGames.count))
+                                        Text(LibraryLayout.gameCountText(allGames.count))
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                     }
                                 }
+                                .consoleSectionLabel()
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 3)
@@ -857,7 +859,7 @@ struct HomeView: SwiftUI.View {
             usesCompactMenu: true,
             gameCount: unfilteredGames.count,
             pageTitle: viewModel.libraryDestination == .home ? String(localized: "Library") : viewModel.libraryDestination.title,
-            pageSubtitle: LibraryLayout.gameCountText(unfilteredGames.count),
+            pageSubtitle: LibraryLayout.gameCountText(allGames.count),
             filterText: isSearchFieldVisible ? $librarySearch.query : nil,
             filterFocusRequest: $filterFocusRequest,
             filterEscapeAction: { viewModel.showsLibrarySearch = false },

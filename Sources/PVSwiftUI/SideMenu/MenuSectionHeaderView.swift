@@ -8,6 +8,7 @@
 import Foundation
 #if canImport(SwiftUI)
 import SwiftUI
+import SkinKitWidgets
 import RealmSwift
 import PVLibrary
 import PVThemes
@@ -28,6 +29,7 @@ internal struct MenuSectionHeaderView: SwiftUI.View {
 
             HStack(alignment: .bottom) {
                 Text(sectionTitle)
+                    .consoleSectionLabel()
                     .foregroundColor(themeManager.currentPalette.menuSectionHeaderText.swiftUIColor)
                     .font(.system(size: 11, weight: .heavy))
                     .tracking(1.5)

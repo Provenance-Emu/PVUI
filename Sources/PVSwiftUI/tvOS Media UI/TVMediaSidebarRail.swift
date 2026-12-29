@@ -1,3 +1,4 @@
+import SkinKitWidgets
 import SwiftUI
 import PVLibrary
 import PVThemes
@@ -11,6 +12,7 @@ import PVSettings
 /// Icon-only rail that expands elegantly on focus
 @available(tvOS 16.0, iOS 17.0, *)
 struct TVMediaSidebarRail: View {
+    @Environment(\.appConsoleStyle) private var console
     @ObservedObject private var themeManager = ThemeManager.shared
     @Binding var destination: TVMediaDestination
     @ObservedObject var focusCoordinator: TVMediaFocusCoordinator
@@ -83,7 +85,9 @@ struct TVMediaSidebarRail: View {
         sidebarContent
             .frame(width: currentWidth)
             .frame(maxHeight: .infinity)
-            .background(sidebarBackground)
+            .background {
+                if let console { ConsoleHousing(console) } else { sidebarBackground }
+            }
             .tvMediaFocusSection()
             .animation(.spring(response: 0.32, dampingFraction: 0.82), value: focusCoordinator.isSidebarExpanded)
             #if os(tvOS)
@@ -365,17 +369,24 @@ struct TVMediaSidebarRail: View {
                             .blur(radius: 4)
                     }
 
-                    Image(systemName: systemImage(for: item))
-                        .font(.system(size: isLibraryRow ? iconFontSize - 4 : iconFontSize, weight: isFocused ? .medium : .light))
-                        .foregroundStyle(
-                            isFocused ?
-                                AnyShapeStyle(LinearGradient(
-                                    colors: [Color(themeManager.currentPalette.menuText), Color.retroBlue.opacity(0.9)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )) :
-                                AnyShapeStyle(isSelected ? Color(themeManager.currentPalette.menuText) : Color(themeManager.currentPalette.menuText).opacity(0.5))
-                        )
+                    Group {
+                        if console != nil {
+                            Image(systemName: systemImage(for: item))
+                                .font(.system(size: isLibraryRow ? iconFontSize - 4 : iconFontSize, weight: isFocused ? .medium : .light))
+                        } else {
+                            Image(systemName: systemImage(for: item))
+                                .font(.system(size: isLibraryRow ? iconFontSize - 4 : iconFontSize, weight: isFocused ? .medium : .light))
+                                .foregroundStyle(
+                                    isFocused ?
+                                        AnyShapeStyle(LinearGradient(
+                                            colors: [Color(themeManager.currentPalette.menuText), Color.retroBlue.opacity(0.9)],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )) :
+                                        AnyShapeStyle(isSelected ? Color(themeManager.currentPalette.menuText) : Color(themeManager.currentPalette.menuText).opacity(0.5))
+                                )
+                        }
+                    }
                         .frame(width: 32, height: 32)
                         .shadow(color: isFocused ? Color.retroPink.opacity(0.8) : .clear, radius: 8)
                 }
@@ -394,10 +405,8 @@ struct TVMediaSidebarRail: View {
                         .tracking(isLibraryRow ? 0.3 : 1.5)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                        .foregroundStyle(
-                            isFocused ? Color(themeManager.currentPalette.menuText) :
-                            (isSelected ? Color(themeManager.currentPalette.menuText).opacity(0.9) : Color(themeManager.currentPalette.menuText).opacity(0.6))
-                        )
+                        .nativeLibraryTint(console == nil ? Color(themeManager.currentPalette.menuText)
+                            .opacity(isFocused ? 1 : isSelected ? 0.9 : 0.6) : nil)
                         .shadow(color: isFocused ? Color.retroPink.opacity(0.5) : .clear, radius: 6)
                         .transition(.asymmetric(
                             insertion: .opacity.combined(with: .move(edge: .leading)).animation(.easeOut(duration: 0.2).delay(0.05)),
@@ -423,8 +432,13 @@ struct TVMediaSidebarRail: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, isLibraryRow ? 30 : 16)
             .padding(.trailing, 16)
-            .background(buttonBackground(isFocused: isFocused, isSelected: isSelected))
-            .overlay(buttonBorder(isFocused: isFocused))
+            .background {
+                if console == nil { buttonBackground(isFocused: isFocused, isSelected: isSelected) }
+            }
+            .overlay {
+                if console == nil { buttonBorder(isFocused: isFocused) }
+            }
+            .consoleNavigationKey(selected: isSelected || isFocused)
             .shadow(color: isFocused ? Color.retroPink.opacity(0.25) : .clear, radius: 12, x: 0, y: 4)
         }
         .buttonStyle(TVMediaSidebarButtonStyle())

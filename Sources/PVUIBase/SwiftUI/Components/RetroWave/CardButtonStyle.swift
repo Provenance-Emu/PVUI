@@ -6,12 +6,14 @@
 //  Copyright © 2025 Provenance Emu. All rights reserved.
 //
 
+import SkinKitWidgets
 import SwiftUI
 import PVThemes
 import PVLogging
 
 /// A button style optimized for tvOS focus handling with retrowave styling
 public struct CardButtonStyle: ButtonStyle {
+    @Environment(\.appConsoleStyle) private var console
     #if os(tvOS)
     @State private var isFocused = false
     #endif
@@ -20,7 +22,18 @@ public struct CardButtonStyle: ButtonStyle {
     public init() {}
     
     /// Makes the button body with proper focus handling for tvOS
-    public func makeBody(configuration: Configuration) -> some View {
+    @ViewBuilder public func makeBody(configuration: Configuration) -> some View {
+        if console != nil {
+            configuration.label
+                .consoleWidget(.card)
+                .contentShape(Rectangle())
+                .brightness(configuration.isPressed ? -0.1 : 0)
+        } else {
+            originalBody(configuration: configuration)
+        }
+    }
+
+    private func originalBody(configuration: Configuration) -> some View {
         #if os(tvOS)
         CardButtonContent(configuration: configuration)
             .onAppear {

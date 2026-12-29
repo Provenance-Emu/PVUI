@@ -6,10 +6,15 @@
 //  `PVAlertHostingController`; see `PVAlertCenter`.
 //
 
+import SkinKitWidgets
 import SwiftUI
 import PVThemes
 
 public struct PVAlertView: View {
+    // PVAlertHostingController owns a separate SwiftUI root.
+    @ObservedObject private var manager = ThemeManager.shared
+    @AppStorage(ConsoleWidgetScope.defaultsKey) private var scope = ConsoleWidgetScope.pause
+    private var console: ConsoleStyle? { scope.appStyle(manager.settingsConsoleStyle) }
     let alert: PVAlert
     let onAction: (PVAlertAction, PVAlertResponse) -> Void
 
@@ -53,6 +58,7 @@ public struct PVAlertView: View {
                 buttonsView
             }
         }
+        .consoleAppWidgets(manager.settingsConsoleStyle)
         #if os(tvOS)
         .focusScope(focusNamespace)
         .onExitCommand {
@@ -91,7 +97,7 @@ public struct PVAlertView: View {
                 }
             }
             .textFieldStyle(.plain)
-            .foregroundColor(.white)
+            .foregroundColor(console?.ink ?? .white)
             .padding(10)
             .background(
                 RoundedRectangle(cornerRadius: 8)
@@ -105,7 +111,7 @@ public struct PVAlertView: View {
         }
         if let toggle = alert.toggle {
             Toggle(toggle.title, isOn: $toggleValue)
-                .foregroundColor(.white)
+                .foregroundColor(console?.ink ?? .white)
                 .tint(.retroPink)
                 .padding(.horizontal, 20)
         }

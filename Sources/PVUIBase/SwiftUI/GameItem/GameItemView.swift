@@ -86,7 +86,7 @@ public struct GameItemView: SwiftUI.View {
                 switch viewType {
                 case .cell:
                     GameItemViewCell(game: game, artwork: artwork, constrainHeight: constrainHeight,
-                                     shelfRowHeightScale: shelfRowHeightScale, viewType: viewType,
+                                     shelfRowHeightScale: shelfRowHeightScale, wrapsTitle: sectionContext == .allGames, viewType: viewType,
                                      isFocused: shouldShowFocus, discCountOverride: cachedDiscCount)
                 case .row:
                     GameItemViewRow(game: game, artwork: artwork, constrainHeight: constrainHeight, viewType: viewType)
@@ -245,7 +245,7 @@ public struct GameItemPresentableView<Presentable: GameItemPresentable>: SwiftUI
             } label: {
                 switch viewType {
                 case .cell:
-                    GameItemViewCell(game: game, artwork: artwork, constrainHeight: constrainHeight, shelfRowHeightScale: shelfRowHeightScale, viewType: viewType, isFocused: shouldShowFocus)
+                    GameItemViewCell(game: game, artwork: artwork, constrainHeight: constrainHeight, shelfRowHeightScale: shelfRowHeightScale, wrapsTitle: sectionContext == .allGames, viewType: viewType, isFocused: shouldShowFocus)
                 case .row:
                     GameItemViewRow(game: game, artwork: artwork, constrainHeight: constrainHeight, viewType: viewType)
                 }

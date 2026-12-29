@@ -9,6 +9,7 @@
 import Foundation
 #if canImport(SwiftUI)
 import SwiftUI
+import SkinKitWidgets
 import RealmSwift
 import PVLibrary
 import PVThemes
@@ -360,7 +361,7 @@ SideMenuView: SwiftUI.View {
                 Button {
                     viewModel.dismissMenu()
                 } label: {
-                    Image(systemName: "xmark")
+                    Image(systemName: "xmark").consoleToolLabel()
                         .frame(width: 44, height: 44)
                 }
                 .controllerButtonStyle(.plain)
@@ -368,6 +369,7 @@ SideMenuView: SwiftUI.View {
             }
             .padding(.horizontal, LibraryLayout.chromeHorizontalInset)
             .padding(.vertical, 8)
+            .consoleNavigationSurface()
             // The header colour runs up behind the status bar, so the clock sits on the header.
             .background(themeManager.currentPalette.menuHeaderBackground.swiftUIColor.ignoresSafeArea(.container, edges: .top))
 
@@ -443,6 +445,7 @@ SideMenuView: SwiftUI.View {
 }
 
 private struct LibraryMenuSearchField: View {
+    @Environment(\.appConsoleStyle) private var appConsoleStyle
     @Binding var text: String
     let accent: Color
     let background: Color
@@ -479,10 +482,13 @@ private struct LibraryMenuSearchField: View {
         .font(.callout)
         .padding(.horizontal, LibraryLayout.chromeHorizontalInset)
         .frame(minHeight: LibraryLayout.controlHeight)
-        .background(background, in: RoundedRectangle(cornerRadius: LibraryLayout.dockCornerRadius))
-        .overlay {
-            RoundedRectangle(cornerRadius: LibraryLayout.dockCornerRadius)
-                .strokeBorder(LibraryLayout.chromeBorder)
+        .background {
+            if appConsoleStyle != nil {
+                Color.clear.consoleSearchSurface()
+            } else {
+                let shape = RoundedRectangle(cornerRadius: LibraryLayout.dockCornerRadius)
+                shape.fill(background).overlay { shape.strokeBorder(LibraryLayout.chromeBorder) }
+            }
         }
         .onChange(of: isMenuVisible) { _, visible in
             if !visible { isFocused = false }

@@ -8,6 +8,7 @@
 
 import Foundation
 import SwiftUI
+import SkinKitWidgets
 import RealmSwift
 import PVLibrary
 import PVThemes
@@ -28,6 +29,7 @@ enum SettingsContext {
 
 @available(iOS 14, tvOS 14, *)
 struct GamesDisplayOptionsView: SwiftUI.View {
+    @Environment(\.appConsoleStyle) private var appConsoleStyle
     #if !os(tvOS)
     private struct CoreOptionsPresentation: Identifiable {
         let id = UUID()
@@ -150,6 +152,10 @@ struct GamesDisplayOptionsView: SwiftUI.View {
                                     }
                                     TextField("Filter \(pageTitle)", text: filterText)
                                         .focused($isFilterFocused)
+                                        #if os(iOS)
+                                        .preference(key: LibraryLayoutActivity.self,
+                                                    value: isFilterFocused ? .editing : (filterText.wrappedValue.isEmpty ? [] : .filtering))
+                                        #endif
                                         .onSubmit { isFilterFocused = false }
                                         .task(id: filterFocusRequest?.wrappedValue == true) {
                                             guard filterFocusRequest?.wrappedValue == true else { return }
@@ -194,7 +200,7 @@ struct GamesDisplayOptionsView: SwiftUI.View {
                             .accessibilityLabel("Clear filter")
                         }
                     } else if let gameCount {
-                        Text("\(gameCount) Games")
+                        Text(LibraryLayout.gameCountText(gameCount))
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.secondary)
                     }
@@ -222,7 +228,9 @@ struct GamesDisplayOptionsView: SwiftUI.View {
                 .padding(.horizontal, pageTitle == nil ? 0 : 10)
                 .padding(.vertical, pageTitle == nil || usesSingleLine ? 0 : 4)
                 .background {
-                    if pageTitle != nil {
+                    if pageTitle != nil, filterText != nil, appConsoleStyle != nil {
+                        Color.clear.consoleSearchSurface()
+                    } else if pageTitle != nil {
                         let shape = RoundedRectangle(cornerRadius: 12)
                         if usesSingleLine {
                             shape.fill(Color(themeManager.currentPalette.gameLibraryHeaderBackground))

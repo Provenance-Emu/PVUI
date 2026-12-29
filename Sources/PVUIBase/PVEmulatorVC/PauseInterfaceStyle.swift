@@ -97,6 +97,7 @@ public extension ThemeManager {
 
 /// The shared library and pause style picker, shown when pause styles are enabled.
 public struct AppInterfaceStylePicker: View {
+    @AppStorage(ConsoleWidgetScope.defaultsKey) private var widgetScope = ConsoleWidgetScope.pause
     @AppStorage(PauseInterfaceStyle.defaultsKey) private var stored = PauseInterfaceStyle.classic.rawValue
     @ObservedObject private var stylesEnabled = PVFeatureFlagsManager.shared.flag(.pauseMenuStyles)
     /// Bind to the stored interface style.
@@ -117,6 +118,15 @@ public struct AppInterfaceStylePicker: View {
             }
             .pickerStyle(.menu)
             .accessibilityHint("Applies to the library, settings and pause menu.")
+            if PauseInterfaceStyle(storedValue: stored) != .classic {
+                Picker("Custom Controls", selection: $widgetScope) {
+                    ForEach(ConsoleWidgetScope.allCases, id: \.self) { scope in
+                        Text(scope.title).tag(scope)
+                    }
+                }
+                .pickerStyle(.menu)
+                .accessibilityHint("General styling keeps standard controls. Choose custom controls for pause or throughout the app.")
+            }
         }
     }
 }
@@ -150,6 +160,7 @@ private struct AppInterfaceStyle: ViewModifier {
         let deck = ConsoleStyle(style.theme)
         return content
             .environment(\.skinKitWidgetTheme, style.theme?.resolved(for: manager.currentPalette.dark ? .dark : .light) ?? inherited)
+            .consoleAppWidgets(deck)
             .fontDesign(deck?.type)
             .tint(Color(manager.currentPalette.defaultTintColor))
             .onChange(of: update, initial: true) { _, action in

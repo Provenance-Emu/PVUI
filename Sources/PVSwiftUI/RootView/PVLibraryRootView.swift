@@ -1,3 +1,4 @@
+import SkinKitWidgets
 import PVLiveContainer
 import SwiftUI
 import Combine
@@ -53,6 +54,11 @@ public struct PVLibraryRootView: View {
 
     public var body: some View {
         libraryContent
+            #if os(iOS)
+            .transformPreference(LibraryLayoutActivity.self) { activity in
+                if navigation.sheet == .settings { activity.insert(.settings) }
+            }
+            #endif
             #if DEBUG && canImport(UIKit)
             .background {
                 if ProcessInfo.processInfo.arguments.contains("-PVReviewGeometry") {
@@ -636,6 +642,7 @@ private enum LibraryChrome {
 }
 
 private struct LibraryHeader: View {
+    @Environment(\.appConsoleStyle) private var appConsoleStyle
     @ObservedObject var viewModel: PVRootViewModel
     @ObservedObject var headerState: LibraryHeaderState
     @ObservedObject var navigation: PVLibraryNavigation
@@ -735,6 +742,7 @@ private struct LibraryHeader: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Color.retroBlue)
                 }
+                .consoleToolLabel()
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
             }
@@ -766,8 +774,11 @@ private struct LibraryHeader: View {
                         .padding(.horizontal, 10)
                     Image(systemName: "gearshape.fill").frame(width: 44)
                 }
+                .consoleToolLabel()
                 .frame(minHeight: 36)
-                .background(.ultraThinMaterial, in: Capsule())
+                .background {
+                    if appConsoleStyle == nil { Capsule().fill(.ultraThinMaterial) }
+                }
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
@@ -779,6 +790,7 @@ private struct LibraryHeader: View {
         .font(.system(size: 16, weight: .medium))
         .foregroundStyle(Color(themeManager.currentPalette.gameLibraryText))
         .padding(.horizontal, 12)
+        .consoleNavigationSurface()
         .background {
             if LibraryLayout.usesCompactPhoneChrome(verticalSizeClass) {
                 let surface = Color(themeManager.currentPalette.gameLibraryBackground)
@@ -811,11 +823,14 @@ private struct LibraryHeader: View {
     private func headerAction(_ item: LibraryHeaderItem, _ symbol: String, title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
+                .consoleToolLabel()
                 .frame(
                     width: LibraryLayout.usesCompactPhoneChrome(verticalSizeClass) ? 28 : 32,
                     height: LibraryLayout.usesCompactPhoneChrome(verticalSizeClass) ? 28 : 32
                 )
-                .background(.ultraThinMaterial, in: Circle())
+                .background {
+                    if appConsoleStyle == nil { Circle().fill(.ultraThinMaterial) }
+                }
                 .frame(width: LibraryChrome.controlSize, height: LibraryChrome.controlSize)
                 .contentShape(Rectangle())
         }

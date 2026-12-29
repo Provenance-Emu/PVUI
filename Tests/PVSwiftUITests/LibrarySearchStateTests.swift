@@ -55,3 +55,19 @@ final class LibrarySearchStateTests: XCTestCase {
         XCTAssertEqual(libraryChanges, 0)
     }
 }
+
+#if os(iOS)
+extension LibrarySearchStateTests {
+    func testLibraryActivityCombinesSettingsAndSearchWithoutLosingEditing() {
+        var activity = LibraryLayoutActivity.defaultValue
+        XCTAssertTrue(activity.isEmpty)
+        LibraryLayoutActivity.reduce(value: &activity, nextValue: { .filtering })
+        LibraryLayoutActivity.reduce(value: &activity, nextValue: { .editing })
+        activity.insert(.settings)
+        activity.remove(.settings)
+        XCTAssertTrue(activity.contains(.editing))
+        activity.remove(.editing)
+        XCTAssertEqual(activity, .filtering)
+    }
+}
+#endif

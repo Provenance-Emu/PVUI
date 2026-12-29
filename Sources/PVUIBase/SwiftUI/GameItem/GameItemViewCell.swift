@@ -5,6 +5,7 @@
 //  Created by Joseph Mattiello on 8/11/24.
 //
 
+import SkinKitWidgets
 import SwiftUI
 import CoreImage
 import CoreImage.CIFilterBuiltins
@@ -46,6 +47,7 @@ struct GameItemViewCell<Presentable: GameItemPresentable>: View, Equatable {
         lhs.artwork?.size == rhs.artwork?.size &&
         lhs.shelfRowHeightScale == rhs.shelfRowHeightScale &&
         lhs.constrainHeight == rhs.constrainHeight &&
+        lhs.wrapsTitle == rhs.wrapsTitle &&
         lhs.viewType == rhs.viewType &&
         lhs.isFocused == rhs.isFocused &&
         lhs.discCountOverride == rhs.discCountOverride
@@ -60,6 +62,8 @@ struct GameItemViewCell<Presentable: GameItemPresentable>: View, Equatable {
     var constrainHeight: Bool = false
     /// Scales the fixed shelf height (`PVRowHeight`) when `constrainHeight` is true; favorites/recent shelves use `PVCompactShelfRowHeightScale`.
     var shelfRowHeightScale: CGFloat = 1.0
+    /// Grid cells can grow vertically. Horizontal shelves have a fixed height.
+    var wrapsTitle = false
     var viewType: GameItemViewType
     /// Controller/keyboard focus from the parent; together with the system focus environment and pointer hover,
     /// this decides whether the title is allowed to scroll.
@@ -156,8 +160,11 @@ struct GameItemViewCell<Presentable: GameItemPresentable>: View, Equatable {
                     textView
                 }
             }
+            .consoleWidget(.card)
             .if(constrainHeight) { view in
-                view.frame(height: PVRowHeight * shelfRowHeightScale, alignment: .bottom)
+                view.frame(minHeight: PVRowHeight * shelfRowHeightScale,
+                           maxHeight: wrapsTitle ? nil : PVRowHeight * shelfRowHeightScale,
+                           alignment: .bottom)
             }
             .onPreferenceChange(ArtworkDynamicWidthPreferenceKey.self) { width in
                 // `GameItemThumbnail.measuredWidth` defaults to 0 and publishes
@@ -277,13 +284,18 @@ struct GameItemViewCell<Presentable: GameItemPresentable>: View, Equatable {
     private var textView: some View {
         // Title and date container
         VStack(alignment: .leading, spacing: 2) {
-            // Only build MarqueeText once we know its target width.
+            // Shelves only build MarqueeText once we know its target width.
             // Otherwise MarqueeText is laid out + animation-restarted at the
             // wrong width when the real measurement arrives, which causes
             // visible scroll hitches in LazyVGrid as cells recycle.
-            if let textMaxWidth, textMaxWidth > 0 {
-                // A MarqueeText per cell costs two GeometryReaders, a Task and scene-phase
-                // observation, so only the cell the user is on gets one; the rest truncate.
+            if wrapsTitle {
+                Text(game.title)
+                    .consoleGameTitle()
+                    .font(titleFont)
+                    .foregroundColor(textColor)
+            } else if let textMaxWidth, textMaxWidth > 0 {
+                // Keep fixed-height shelves stable. Only a focused title needs
+                // a running marquee. The resting label gets two lines.
                 Group {
                     if !dynamicTypeSize.isAccessibilitySize && (isFocused || isSystemFocused || glowIntensity > 0) {
                         MarqueeText(text: game.title,
@@ -294,21 +306,21 @@ struct GameItemViewCell<Presentable: GameItemPresentable>: View, Equatable {
                     } else {
                         Text(game.title)
                             .font(titleFont)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                            .lineLimit(2)
+                            .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.8)
+                            .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .frame(height: marqueeTitleHeight * textScale)
                     }
                 }
                 .foregroundColor(textColor)
                 .frame(maxWidth: textMaxWidth, alignment: .leading)
-                .frame(height: marqueeTitleHeight * textScale)
+                .frame(height: 2 * marqueeTitleHeight * textScale)
 
             } else {
                 // Reserve the slot so the cell's vertical layout doesn't
                 // jump when the title appears on the next frame.
                 Color.clear
-                    .frame(height: marqueeTitleHeight * textScale)
+                    .frame(height: 2 * marqueeTitleHeight * textScale)
             }
 
             // Date and rating container
