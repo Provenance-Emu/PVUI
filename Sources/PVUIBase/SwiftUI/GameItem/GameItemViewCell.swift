@@ -132,7 +132,7 @@ struct GameItemViewCell<Presentable: GameItemPresentable>: View, Equatable {
     var body: some View {
         if !game.isInvalidated {
             VStack(alignment: .leading, spacing: 3) {
-                Spacer(minLength: 0) /// Push content to bottom
+                if !wrapsTitle { Spacer(minLength: 0) }
 
                 /// Use a ViewBuilder function to cache the artwork view
                 artworkView
@@ -170,7 +170,7 @@ struct GameItemViewCell<Presentable: GameItemPresentable>: View, Equatable {
             .if(constrainHeight) { view in
                 view.frame(minHeight: shelfHeight,
                            maxHeight: wrapsTitle ? nil : shelfHeight,
-                           alignment: .bottom)
+                           alignment: wrapsTitle ? .top : .bottom)
             }
             .onPreferenceChange(ArtworkDynamicWidthPreferenceKey.self) { width in
                 // `GameItemThumbnail.measuredWidth` defaults to 0 and publishes
@@ -297,6 +297,7 @@ struct GameItemViewCell<Presentable: GameItemPresentable>: View, Equatable {
             if wrapsTitle {
                 Text(game.title)
                     .consoleGameTitle()
+                    .frame(maxWidth: textMaxWidth, alignment: .leading)
                     .font(titleFont)
                     .foregroundColor(textColor)
             } else if let textMaxWidth, textMaxWidth > 0 {

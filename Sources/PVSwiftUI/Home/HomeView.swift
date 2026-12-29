@@ -915,7 +915,7 @@ struct HomeView: SwiftUI.View {
 
     @ViewBuilder
     private func showGamesGrid(_ games: [GameCellModel]) -> some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: LibraryGrid.spacing), count: itemsPerRow)
+        let columns = Array(repeating: GridItem(.flexible(), spacing: LibraryGrid.spacing, alignment: .top), count: itemsPerRow)
 
         LazyVGrid(columns: columns, spacing: LibraryGrid.spacing) {
             ForEach(games, id: \.id) { model in

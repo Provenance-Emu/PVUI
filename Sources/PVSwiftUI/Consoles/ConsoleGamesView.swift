@@ -1098,7 +1098,7 @@ struct ConsoleGamesView: SwiftUI.View {
     }
 
     private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: LibraryGrid.spacing), count: itemsPerRow)
+        Array(repeating: GridItem(.flexible(), spacing: LibraryGrid.spacing, alignment: .top), count: itemsPerRow)
     }
 
     @ViewBuilder
