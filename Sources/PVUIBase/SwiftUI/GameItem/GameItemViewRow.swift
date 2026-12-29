@@ -5,6 +5,7 @@
 //  Created by Joseph Mattiello on 8/11/24.
 //
 
+import SkinKitWidgets
 import SwiftUI
 import Defaults
 import PVSettings
@@ -37,6 +38,7 @@ struct GameItemViewRow<Presentable: GameItemPresentable>: SwiftUI.View, Equatabl
     /// Use plain property instead of @ObservedRealmObject for performance
     let game: Presentable
     @ScaledMetric(relativeTo: .caption) private var textScale: CGFloat = 1
+    @Environment(\.appConsoleStyle) private var console
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Default(.iCloudSync) private var iCloudSyncEnabled
 
@@ -142,10 +144,10 @@ struct GameItemViewRow<Presentable: GameItemPresentable>: SwiftUI.View, Equatabl
                 VStack(alignment: .leading, spacing: 4) {
                     // Title with marquee effect for long titles
                     Group {
-                        if dynamicTypeSize.isAccessibilitySize {
+                        if console != nil || dynamicTypeSize.isAccessibilitySize {
                             Text(game.title)
                                 .font(.system(size: 13 * textScale, weight: .medium))
-                                .lineLimit(2)
+                                .lineLimit(nil)
                                 .fixedSize(horizontal: false, vertical: true)
                         } else {
                             MarqueeText(text: game.title,
@@ -212,26 +214,30 @@ struct GameItemViewRow<Presentable: GameItemPresentable>: SwiftUI.View, Equatabl
             }
             .padding(.horizontal, 8)
             .frame(minHeight: 78)
-            .background(
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(Color.retroDarkBlue.opacity(0.78))
+            .background {
+                if let console {
+                    Color.clear.consoleSettingsGroup(console)
+                } else {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(Color.retroDarkBlue.opacity(0.78))
 
-                    // Border gradient
-                    RoundedRectangle(cornerRadius: 8)
-                        .strokeBorder(
-                            LinearGradient(
-                                gradient: Gradient(colors: [
-                                    glowColor.opacity(glowIntensity > 0 ? 0.6 : 0.2),
-                                    secondaryColor.opacity(glowIntensity > 0 ? 0.6 : 0.28)
-                                ]),
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 0.7
-                        )
+                        // Border gradient
+                        RoundedRectangle(cornerRadius: 8)
+                            .strokeBorder(
+                                LinearGradient(
+                                    gradient: Gradient(colors: [
+                                        glowColor.opacity(glowIntensity > 0 ? 0.6 : 0.2),
+                                        secondaryColor.opacity(glowIntensity > 0 ? 0.6 : 0.28)
+                                    ]),
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 0.7
+                            )
+                    }
                 }
-            )
+            }
             .onAppear {
                 isVisible = true
             }

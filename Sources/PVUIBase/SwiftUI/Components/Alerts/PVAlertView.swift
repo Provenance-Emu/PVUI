@@ -6,10 +6,15 @@
 //  `PVAlertHostingController`; see `PVAlertCenter`.
 //
 
+import SkinKitWidgets
 import SwiftUI
 import PVThemes
 
 public struct PVAlertView: View {
+    // PVAlertHostingController owns a separate SwiftUI root.
+    @ObservedObject private var manager = ThemeManager.shared
+    @AppStorage(ConsoleWidgetScope.defaultsKey) private var scope = ConsoleWidgetScope.pause
+    private var console: ConsoleStyle? { scope.appStyle(manager.settingsConsoleStyle) }
     let alert: PVAlert
     let onAction: (PVAlertAction, PVAlertResponse) -> Void
 
@@ -53,6 +58,7 @@ public struct PVAlertView: View {
                 buttonsView
             }
         }
+        .consoleAppWidgets(manager.settingsConsoleStyle)
         #if os(tvOS)
         .focusScope(focusNamespace)
         .onExitCommand {
@@ -91,22 +97,22 @@ public struct PVAlertView: View {
                 }
             }
             .textFieldStyle(.plain)
-            .foregroundColor(.white)
+            .foregroundColor(console?.ink ?? .white)
             .padding(10)
             .background(
                 RoundedRectangle(cornerRadius: 8)
-                    .fill(Color.retroBlack.opacity(0.7))
+                    .fill(console?.fieldBackground ?? Color.retroBlack.opacity(0.7))
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
-                            .strokeBorder(RetroPauseChrome.chromeBorder, lineWidth: RetroPauseChrome.panelStrokeLineWidth)
+                            .strokeBorder(console?.ink.opacity(0.3) ?? RetroPauseChrome.chromeBorder, lineWidth: RetroPauseChrome.panelStrokeLineWidth)
                     )
             )
             .padding(.horizontal, 20)
         }
         if let toggle = alert.toggle {
             Toggle(toggle.title, isOn: $toggleValue)
-                .foregroundColor(.white)
-                .tint(.retroPink)
+                .foregroundColor(console?.ink ?? .white)
+                .tint(console?.accent ?? .retroPink)
                 .padding(.horizontal, 20)
         }
     }

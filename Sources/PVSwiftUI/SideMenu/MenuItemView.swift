@@ -7,6 +7,7 @@
 
 import Foundation
 #if canImport(SwiftUI)
+import SkinKitWidgets
 import SwiftUI
 import RealmSwift
 import PVLibrary
@@ -15,6 +16,7 @@ import PVThemes
 
 @available(iOS 14, tvOS 14, *)
 struct MenuItemView: SwiftUI.View {
+    @Environment(\.appConsoleStyle) private var console
 
     var icon: SettingsIcon
     var rowTitle: String
@@ -76,12 +78,12 @@ struct MenuItemView: SwiftUI.View {
                     .frame(width: 24, height: 24)
                     .cornerRadius(4)
                     .frame(width: 40, height: 40)
-                    .foregroundStyle(iconTint)
+                    .nativeLibraryTint(console == nil ? iconTint : nil)
                 /// Text
                 Text(rowTitle)
                     .font(.callout.weight(isActive ? .semibold : .medium))
                     .tracking(0.3)
-                    .foregroundColor(textTint)
+                    .nativeLibraryTint(console == nil ? textTint : nil)
                 /// Space
                 Spacer()
             }
@@ -89,7 +91,7 @@ struct MenuItemView: SwiftUI.View {
             .padding(.horizontal, LibraryLayout.chromeHorizontalInset - Self.highlightInset)
             // The active or focused row gets a tinted, inset highlight with a hairline, not a full-width box.
             .background {
-                if isActive || shouldStroke {
+                if console == nil && (isActive || shouldStroke) {
                     highlightShape.fill(themeManager.currentPalette.menuIconTint.swiftUIColor.opacity(Self.highlightFillOpacity))
                 }
             }
@@ -98,12 +100,20 @@ struct MenuItemView: SwiftUI.View {
                     highlightShape.strokeBorder(themeManager.currentPalette.menuIconTint.swiftUIColor.opacity(RetroPauseChrome.menuCellStrokeOpacityFocused))
                 }
             }
+            .consoleNavigationKey(selected: isActive)
             .padding(.horizontal, Self.highlightInset)
             .padding(.vertical, 1)
             .contentShape(Rectangle())
         }
         .controllerButtonStyle(.plain)
         .accessibilityAddTraits(isActive ? [.isSelected] : [])
+    }
+}
+
+extension View {
+    /// A nil foregroundColor would reset the tint supplied by a selected console key.
+    @ViewBuilder func nativeLibraryTint(_ color: Color?) -> some View {
+        if let color { foregroundColor(color) } else { self }
     }
 }
 #endif

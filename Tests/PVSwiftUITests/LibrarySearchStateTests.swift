@@ -55,3 +55,26 @@ final class LibrarySearchStateTests: XCTestCase {
         XCTAssertEqual(libraryChanges, 0)
     }
 }
+
+#if os(iOS)
+extension LibrarySearchStateTests {
+    func testRetainedTabCannotBlockMediaLayoutWithItsHiddenFilter() {
+        let activity: LibraryLayoutActivity = [.editing, .filtering, .settings]
+        XCTAssertEqual(activity.forTab(isActive: true), activity)
+        XCTAssertEqual(activity.forTab(isActive: false), .settings)
+        XCTAssertTrue(LibraryLayoutActivity.filtering.forTab(isActive: false).isEmpty)
+    }
+
+    func testLibraryActivityCombinesSettingsAndSearchWithoutLosingEditing() {
+        var activity = LibraryLayoutActivity.defaultValue
+        XCTAssertTrue(activity.isEmpty)
+        LibraryLayoutActivity.reduce(value: &activity, nextValue: { .filtering })
+        LibraryLayoutActivity.reduce(value: &activity, nextValue: { .editing })
+        activity.insert(.settings)
+        activity.remove(.settings)
+        XCTAssertTrue(activity.contains(.editing))
+        activity.remove(.editing)
+        XCTAssertEqual(activity, .filtering)
+    }
+}
+#endif

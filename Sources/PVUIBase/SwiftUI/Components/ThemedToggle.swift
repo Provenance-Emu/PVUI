@@ -5,6 +5,7 @@
 //  Created by Joseph Mattiello on 10/27/24.
 //
 
+import SkinKitWidgets
 import SwiftUI
 import PVThemes
 
@@ -32,22 +33,27 @@ public struct ThemedToggle<Label: View>: View {
 
 // Helper modifier to handle different toggle styles
 private struct ToggleStyleModifier: ViewModifier {
+    @Environment(\.appConsoleStyle) private var console
     let useRetroStyle: Bool
     let themeManager: ThemeManager
     
     func body(content: Content) -> some View {
-        #if os(tvOS)
-            content.toggleStyle(RetroTheme.RetroToggleStyle())
-        #else
-        let palette = themeManager.currentPalette
-        if useRetroStyle && palette is RetroWaveThemePalette {
-            content.toggleStyle(RetroTheme.RetroToggleStyle())
-        } else if useRetroStyle {
-            content.toggleStyle(.switch)
-                .tint(Color(palette.switchON ?? palette.defaultTintColor))
+        if console != nil {
+            content.toggleStyle(.skinKit)
         } else {
-            content.toggleStyle(SwitchThemedToggleStyle(tint: palette.switchON?.swiftUIColor ?? .white))
+            #if os(tvOS)
+                content.toggleStyle(RetroTheme.RetroToggleStyle())
+            #else
+            let palette = themeManager.currentPalette
+            if useRetroStyle && palette is RetroWaveThemePalette {
+                content.toggleStyle(RetroTheme.RetroToggleStyle())
+            } else if useRetroStyle {
+                content.toggleStyle(.switch)
+                    .tint(Color(palette.switchON ?? palette.defaultTintColor))
+            } else {
+                content.toggleStyle(SwitchThemedToggleStyle(tint: palette.switchON?.swiftUIColor ?? .white))
+            }
+            #endif
         }
-        #endif
     }
 }

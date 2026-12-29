@@ -246,6 +246,8 @@ struct PauseTileMenuView: View {
 
     private var stylesEnabled: Bool { featureFlags.featureStates[.pauseMenuStyles] == true }
 
+    @AppStorage(ConsoleWidgetScope.defaultsKey) private var widgetScope = ConsoleWidgetScope.pause
+    private var widgetStyle: PauseInterfaceStyle { widgetScope.usesPauseWidgets ? interfaceStyle : .classic }
     private var interfaceStyle: PauseInterfaceStyle {
         stylesEnabled ? PauseInterfaceStyle(storedValue: storedStyle) : .classic
     }
@@ -1317,10 +1319,10 @@ struct PauseTileMenuView: View {
     /// Uses the same measured width for layout and controller navigation.
     private func columnCount(for width: CGFloat) -> Int {
         #if os(tvOS)
-        return interfaceStyle.columns(width: width, available: 6, television: true)
+        return widgetStyle.columns(width: width, available: 6, television: true)
         #else
         let count = PauseTileLayout.columns(panelWidth: width, accessibility: dynamicTypeSize.isAccessibilitySize)
-        return interfaceStyle.columns(width: width, available: count, television: false)
+        return widgetStyle.columns(width: width, available: count, television: false)
         #endif
     }
 
@@ -1381,7 +1383,7 @@ struct PauseTileMenuView: View {
 
     @ViewBuilder
     private func tileView(for tile: PauseMenuTile) -> some View {
-        let widgetTheme = interfaceStyle.theme
+        let widgetTheme = widgetStyle.theme
         let accentColor = color(for: tile)
         let opacity: Double = tile.isEnabled ? 1.0 : 0.4
         let isFocused = focusedTileID == tile.id
@@ -1412,7 +1414,7 @@ struct PauseTileMenuView: View {
     }
 
     private func color(for control: PauseMenuTile) -> Color {
-        if let theme = interfaceStyle.theme {
+        if let theme = widgetStyle.theme {
             return theme.resolved(for: hostScheme).color(control.usesDestructiveTint ? .destructive : .accent)
         }
         switch control.colorKey {
@@ -1818,7 +1820,7 @@ struct PauseTileMenuView: View {
 
     private func coreRouteActionButton(title: String, icon: String, accent: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            if let deck = ConsoleStyle(interfaceStyle.theme) {
+            if let deck = ConsoleStyle(widgetStyle.theme) {
                 ConsoleChoice(deck, title)
             } else {
                 HStack(spacing: 6) {
@@ -1849,7 +1851,7 @@ struct PauseTileMenuView: View {
 
     /// Thin neon-styled toggle row that is tap-friendly on iOS and tvOS.
     @ViewBuilder private func neonToggleRow(title: String, subtitle: String, isOn: Binding<Bool>, onToggle: ((Bool) -> Void)? = nil) -> some View {
-        if let style = ConsoleStyle(interfaceStyle.theme) {
+        if let style = ConsoleStyle(widgetStyle.theme) {
             Toggle(isOn: Binding(get: { isOn.wrappedValue }, set: { value in
                 isOn.wrappedValue = value
                 onToggle?(value)
@@ -1943,7 +1945,7 @@ struct PauseTileMenuView: View {
                             if let badge = result.tile.badge {
                                 Text(badge)
                                     .font(.system(size: tvOSAdjusted(9, tvOS: 12), weight: .bold))
-                                    .foregroundColor(interfaceStyle.theme?.resolved(for: hostScheme).color(.onPrimary) ?? .black)
+                                    .foregroundColor(widgetStyle.theme?.resolved(for: hostScheme).color(.onPrimary) ?? .black)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 3)
                                     .background(color(for: result.tile))
@@ -1970,7 +1972,7 @@ struct PauseTileMenuView: View {
         ScrollView(.vertical, showsIndicators: true) {
             Color.clear.frame(height: 0).id(Self.panelTopID)
             // Keep the preview in the scrollable region so it never squeezes the exit bar.
-            if currentRoute == .root, let deck = ConsoleStyle(interfaceStyle.theme), !dynamicTypeSize.isAccessibilitySize {
+            if currentRoute == .root, let deck = ConsoleStyle(widgetStyle.theme), !dynamicTypeSize.isAccessibilitySize {
                 Group {
                     if let pausedGameFrame {
                         ConsoleWindow(deck, image: Image(uiImage: pausedGameFrame))
@@ -2085,7 +2087,7 @@ struct PauseTileMenuView: View {
     /// panel keeps its size when the page changes. Worked out from cell counts and fixed
     /// cell heights rather than laid out, so no hidden copy of every page is drawn.
     private func rootGridMinHeight(cols: Int, spacing: CGFloat) -> CGFloat {
-        let cellHeight = interfaceStyle.theme == nil
+        let cellHeight = widgetStyle.theme == nil
             ? PauseTileFace.height(accessibility: dynamicTypeSize.isAccessibilitySize,
                                    regular: horizontalSizeClass == .regular, labelSize: cellLabelSize)
             : themedTileHeight
@@ -2173,7 +2175,7 @@ struct PauseTileMenuView: View {
                 // centred panel is only as wide as its page needs. Everything is derived
                 // from the live size, so a window resize or a rotation re-flows it.
                 let mode = PauseMenuLayoutMode.resolve(size: geo.size, isTV: Self.isTV)
-                let theme = PauseMenuTheme(palette: palette, style: interfaceStyle, hostScheme: hostScheme)
+                let theme = PauseMenuTheme(palette: palette, style: widgetStyle, hostScheme: hostScheme)
                 let spacing: CGFloat = tvOSAdjusted(6, tvOS: 12)
                 let sections = visibleSections
                 let showsGrid = searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

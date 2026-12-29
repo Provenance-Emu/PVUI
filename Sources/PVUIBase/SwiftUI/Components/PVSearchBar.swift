@@ -7,11 +7,13 @@
 //
 //  From: https://github.com/Geri-Borbas/iOS.Blog.SwiftUI_Search_Bar_in_Navigation_Bar
 
+import SkinKitWidgets
 import Foundation
 import SwiftUI
 import PVThemes
 
 public struct PVSearchBar: View {
+    @Environment(\.appConsoleStyle) private var console
     @Binding public var text: String
     @State private var isSearching: Bool = false
     @ObservedObject private var themeManager = ThemeManager.shared
@@ -21,6 +23,16 @@ public struct PVSearchBar: View {
     }
 
     public var body: some View {
+        if let console {
+            ConsoleSearchField(console, text: $text) {
+                TextField("SEARCH", text: $text)
+            }
+        } else {
+            originalSearch
+        }
+    }
+
+    private var originalSearch: some View {
         HStack {
             HStack {
                 // Magnifying glass icon with animation

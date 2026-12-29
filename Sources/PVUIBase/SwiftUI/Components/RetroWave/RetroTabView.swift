@@ -1,3 +1,4 @@
+import SkinKitWidgets
 import SwiftUI
 import PVUIBase
 import PVThemes
@@ -7,6 +8,7 @@ private let restingTabBorderIntensity: CGFloat = 0.5
 
 /// A custom tab view with retrowave styling
 public struct RetroTabView<Content: View>: View {
+    @Environment(\.appConsoleStyle) private var appConsole
     @ObservedObject private var themeManager = ThemeManager.shared
     @Binding private var selection: Int
     private let content: Content
@@ -160,34 +162,45 @@ public struct RetroTabView<Content: View>: View {
             tabBarFocused = false
 #endif
         }) {
-            VStack(spacing: 4) {
-                // Icon
-                if let systemName = item.systemImage {
-                    Group {
-                        if isSelected {
-                            Image(systemName: systemName)
-                                .font(.system(size: 22))
-                                .foregroundStyle(RetroTheme.retroHorizontalGradient)
-                                .shadow(color: tabGlow, radius: 3)
-                        } else {
-                            Image(systemName: systemName)
-                                .font(.system(size: 22))
-                                .foregroundStyle(inactiveTabColor)
-                                .shadow(color: .clear, radius: 0)
-                        }
+            Group {
+                if appConsole != nil {
+                    VStack(spacing: 4) {
+                        if let systemName = item.systemImage { Image(systemName: systemName) }
+                        Text(item.title).font(.caption.weight(.semibold))
                     }
-                }
+                    .frame(maxWidth: .infinity)
+                    .consoleNavigationKey(selected: isSelected)
+                } else {
+                    VStack(spacing: 4) {
+                        // Icon
+                        if let systemName = item.systemImage {
+                            Group {
+                                if isSelected {
+                                    Image(systemName: systemName)
+                                        .font(.system(size: 22))
+                                        .foregroundStyle(RetroTheme.retroHorizontalGradient)
+                                        .shadow(color: tabGlow, radius: 3)
+                                } else {
+                                    Image(systemName: systemName)
+                                        .font(.system(size: 22))
+                                        .foregroundStyle(inactiveTabColor)
+                                        .shadow(color: .clear, radius: 0)
+                                }
+                            }
+                        }
 
-                // Label
-                Group {
-                    if isSelected {
-                        Text(item.title)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(RetroTheme.retroHorizontalGradient)
-                    } else {
-                        Text(item.title)
-                            .font(.system(size: 12, weight: .regular))
-                            .foregroundStyle(inactiveTabColor)
+                        // Label
+                        Group {
+                            if isSelected {
+                                Text(item.title)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(RetroTheme.retroHorizontalGradient)
+                            } else {
+                                Text(item.title)
+                                    .font(.system(size: 12, weight: .regular))
+                                    .foregroundStyle(inactiveTabColor)
+                            }
+                        }
                     }
                 }
             }

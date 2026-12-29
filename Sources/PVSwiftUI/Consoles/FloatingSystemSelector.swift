@@ -1,3 +1,4 @@
+import SkinKitWidgets
 import SwiftUI
 import PVUIBase
 import PVThemes
@@ -22,6 +23,7 @@ struct FloatingSystemSelectorItem: Identifiable {
 struct FloatingSystemSelector: View {
     let items: [FloatingSystemSelectorItem]
     @Binding var selection: String
+    @Environment(\.appConsoleStyle) private var console
     @ObservedObject private var themeManager = ThemeManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -63,7 +65,7 @@ struct FloatingSystemSelector: View {
             }
         }
         .frame(height: metrics.height)
-        .libraryDockChrome()
+        .consoleDock(console) { $0.libraryDockChrome() }
         .padding(.horizontal, LibraryLayout.chromeHorizontalInset)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Systems")
@@ -79,23 +81,25 @@ struct FloatingSystemSelector: View {
                 if typeSize <= .large {
                     item.icon.resizable().renderingMode(.template).scaledToFit()
                         .frame(width: 25, height: 18)
-                        .foregroundStyle(isSelected ? Color.retroBlue : textColor.opacity(0.65))
+                        .nativeLibraryTint(console == nil ? (isSelected ? .retroBlue : textColor.opacity(0.65)) : nil)
                 }
                 // Semibold in both states so selecting a system never changes the item's width.
                 Text(item.title)
                     .font(.caption2.weight(.semibold))
                     .lineLimit(1)
                     .fixedSize()
-                    .foregroundStyle(textColor.opacity(isSelected ? 1 : 0.82))
+                    .nativeLibraryTint(console == nil ? textColor.opacity(isSelected ? 1 : 0.82) : nil)
             }
             .padding(.horizontal, 7)
             .frame(minWidth: Self.minItemWidth)
             .frame(height: metrics.itemHeight)
-            .background {
-                if isSelected {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(Color.retroBlue.opacity(0.12))
-                        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(LibraryLayout.chromeBorder) }
+            .consoleDockItem(console, selected: isSelected) { label in
+                label.background {
+                    if isSelected {
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(Color.retroBlue.opacity(0.12))
+                            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(LibraryLayout.chromeBorder) }
+                    }
                 }
             }
             .frame(height: metrics.height)

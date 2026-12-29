@@ -257,7 +257,7 @@ private struct TVMediaRemoteGamesGrid: View {
             availableWidth: effectiveWidth, minItemWidth: Self.minItemWidth, spacing: Self.spacing
         )
         LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: Self.minItemWidth, maximum: Self.maxItemWidth), spacing: Self.spacing)],
+            columns: [GridItem(.adaptive(minimum: Self.minItemWidth, maximum: Self.maxItemWidth), spacing: Self.spacing, alignment: .top)],
             spacing: Self.spacing
         ) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in

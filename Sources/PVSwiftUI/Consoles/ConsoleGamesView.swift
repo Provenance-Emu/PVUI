@@ -307,7 +307,7 @@ struct ConsoleGamesView: SwiftUI.View {
     }
 
     @ViewBuilder
-    var gamesScrollView: some View {
+    private func gamesScrollView(_ matches: [GameCellModel]) -> some View {
         ScrollViewWithOffset {
             ScrollViewReader { proxy in
                 LazyVStack(spacing: 0) {
@@ -318,7 +318,7 @@ struct ConsoleGamesView: SwiftUI.View {
                             gameShelves
                         }
                     }
-                    gamesSection()
+                    gamesSection(matches)
                         .id("section_allgames")
                         .padding(.horizontal, 12)
                     if isUnfiltered && usesCompactPhoneChrome {
@@ -343,7 +343,7 @@ struct ConsoleGamesView: SwiftUI.View {
                 .onChange(of: gamesViewModel.focusedItemInSection) { itemId in
                     guard PVFeatureFlags.shared[.libraryKeyboardShortcuts],
                           gamesViewModel.focusedSection == .allGames, let itemId,
-                          let model = filteredGamesModels.first(where: { $0.id == itemId }) else { return }
+                          let model = matches.first(where: { $0.id == itemId }) else { return }
                     withAnimation {
                         proxy.scrollTo(allGamesScrollKey(id: model.id, artworkURL: model.trueArtworkURL))
                     }
@@ -423,6 +423,7 @@ struct ConsoleGamesView: SwiftUI.View {
     }
 
     var body: some SwiftUI.View {
+        let matches = filteredGamesModels
         ZStack {
             // Theme-aware RetroWave background (includes grid overlay)
             RetroTheme.RetroBackgroundView()
@@ -436,10 +437,10 @@ struct ConsoleGamesView: SwiftUI.View {
                     // out, so it is layout-identical off-Mac, where the modifier is identity.
                     VStack(spacing: 4) {
                         #if os(iOS)
-                        displayOptionsView()
+                        displayOptionsView(count: matches.count)
                         #else
                         systemHeading
-                        displayOptionsView()
+                        displayOptionsView(count: matches.count)
                         #endif
 
                         importProgressView
@@ -456,7 +457,7 @@ struct ConsoleGamesView: SwiftUI.View {
 
                     // NOT clamped: the scroll view stays full-window so the pointer can scroll
                     // from the gutters. Its content is clamped inside `gamesScrollView` instead.
-                    gamesScrollView
+                    gamesScrollView(matches)
                         .overlay(alignment: .bottom) {
                             biosesView
                                 .desktopLibraryContentColumn()
@@ -1098,7 +1099,7 @@ struct ConsoleGamesView: SwiftUI.View {
     }
 
     private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: LibraryGrid.spacing), count: itemsPerRow)
+        Array(repeating: GridItem(.flexible(), spacing: LibraryGrid.spacing, alignment: .top), count: itemsPerRow)
     }
 
     @ViewBuilder
@@ -1514,9 +1515,9 @@ extension ConsoleGamesView {
     }
 
     /// The compact bar replaces the separate system heading only on iOS.
-    private var compactSystemSummary: (title: String, subtitle: String)? {
+    private func compactSystemSummary(count: Int) -> (title: String, subtitle: String)? {
         #if os(iOS)
-        (console.name, "\(LibraryLayout.gameCountText(allGamesModels.count)) · \(console.manufacturer)")
+        (console.name, "\(LibraryLayout.gameCountText(count)) · \(console.manufacturer)")
         #else
         nil
         #endif
@@ -1548,7 +1549,8 @@ extension ConsoleGamesView {
     }
 
     @ViewBuilder
-    private func displayOptionsView() -> some View {
+    private func displayOptionsView(count: Int) -> some View {
+        let summary = compactSystemSummary(count: count)
         GamesDisplayOptionsView(
             viewModel: viewModel,
             showImportStatusView: Binding(
@@ -1579,9 +1581,9 @@ extension ConsoleGamesView {
             },
             settingsContext: .console(console),
             usesCompactMenu: true,
-            gameCount: allGamesModels.count,
-            pageTitle: compactSystemSummary?.title,
-            pageSubtitle: compactSystemSummary?.subtitle,
+            gameCount: count,
+            pageTitle: summary?.title,
+            pageSubtitle: summary?.subtitle,
             filterText: compactFilterText,
             filterFocusRequest: compactFilterFocusRequest,
             filterEscapeAction: compactFilterEscapeAction,
@@ -1589,6 +1591,9 @@ extension ConsoleGamesView {
             toggleSortAction: { viewModel.sortGamesAscending.toggle() },
             toggleViewTypeAction: { viewModel.viewGamesAsGrid.toggle() }
         )
+        .transformPreference(LibraryLayoutActivity.self) { activity in
+            activity = activity.forTab(isActive: isActiveTab)
+        }
         .padding(.horizontal, LibraryLayout.chromeHorizontalInset)
         .allowsHitTesting(true)
     }
@@ -1643,9 +1648,9 @@ extension ConsoleGamesView {
     }
 
     @ViewBuilder
-    private func gamesSection() -> some View {
+    private func gamesSection(_ matches: [GameCellModel]) -> some View {
         Group {
-            if !gamesViewModel.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && filteredGamesModels.isEmpty {
+            if !gamesViewModel.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && matches.isEmpty {
                 Text("No games match this filter")
                     .foregroundStyle(.secondary)
                     .padding()
@@ -1671,12 +1676,12 @@ extension ConsoleGamesView {
             } else {
                 VStack(alignment: .leading) {
 
-                    titleBar()
+                    titleBar(count: matches.count)
 
                     if viewModel.viewGamesAsGrid {
-                        showGamesGrid(filteredGamesModels)
+                        showGamesGrid(matches)
                     } else {
-                        showGamesList(filteredGamesModels)
+                        showGamesList(matches)
                     }
                 }
             }
@@ -1684,7 +1689,7 @@ extension ConsoleGamesView {
     }
 
     @ViewBuilder
-    private func titleBar() -> some View {
+    private func titleBar(count: Int) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(usesCompactPhoneChrome ? console.name : String(localized: "All \(console.name) games"))
@@ -1699,7 +1704,7 @@ extension ConsoleGamesView {
             if !usesCompactPhoneChrome {
                 Spacer(minLength: 0)
             }
-            Text(usesCompactPhoneChrome ? LibraryLayout.gameCountText(allGamesModels.count) : "\(allGamesModels.count)")
+            Text(usesCompactPhoneChrome ? LibraryLayout.gameCountText(count) : "\(count)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if usesCompactPhoneChrome {

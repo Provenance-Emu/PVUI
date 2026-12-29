@@ -1,3 +1,4 @@
+import SkinKitWidgets
 import SwiftUI
 import Combine
 import PVUIBase
@@ -4062,7 +4063,7 @@ struct TVMediaAllGamesGrid: View {
     @State private var gridWidth: CGFloat = 0
 
     private let columns = [
-        GridItem(.adaptive(minimum: 260, maximum: 300), spacing: 20)
+        GridItem(.adaptive(minimum: 260, maximum: 300), spacing: 20, alignment: .top)
     ]
 
     var body: some View {
@@ -5013,7 +5014,7 @@ struct TVMediaShelf: View {
 
             let entries = TVMediaShelfEntry.entries(for: items, rowID: rowID)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: itemSpacing) {
+                LazyHStack(alignment: .top, spacing: itemSpacing) {
                     ForEach(entries) { entry in
                         TVMediaGameTileView(
                             game: entry.game,
@@ -5058,6 +5059,7 @@ struct TVMediaShelfEntry: Identifiable {
 
 @available(tvOS 16.0, iOS 17.0, *)
 struct TVMediaSystemShelfRow: View {
+    @Environment(\.appConsoleStyle) private var console
     @ObservedObject private var themeManager = ThemeManager.shared
     let system: PVSystem
     let games: [PVGame]
@@ -5077,57 +5079,66 @@ struct TVMediaSystemShelfRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             // Header row (non-focusable label only)
-            HStack(spacing: 14) {
-                // Neon accent bar with glow
-                ZStack {
-                    RoundedRectangle(cornerRadius: 1)
-                        .fill(Color.retroPink.opacity(0.5))
-                        .frame(width: 4, height: 30)
-                        .blur(radius: 4)
+            if let console {
+                HStack(spacing: 14) {
+                    Text(system.name).consoleSectionLabel()
+                    Text(verbatim: "\(games.count) GAMES")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(console.ink)
+                }
+            } else {
+                HStack(spacing: 14) {
+                    // Neon accent bar with glow
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 1)
+                            .fill(Color.retroPink.opacity(0.5))
+                            .frame(width: 4, height: 30)
+                            .blur(radius: 4)
 
-                    RoundedRectangle(cornerRadius: 1)
-                        .fill(
+                        RoundedRectangle(cornerRadius: 1)
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color.retroPink.opacity(0.9), Color.retroBlue.opacity(0.7)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(width: 3, height: 28)
+                    }
+
+                    // System icon with subtle glow — rendered by TVMediaSystemIconView
+                    // to isolate icon-load redraws from the parent shelf.
+                    TVMediaSystemIconView(systemIdentifier: system.identifier, size: 30)
+                        .foregroundStyle(
                             LinearGradient(
-                                colors: [Color.retroPink.opacity(0.9), Color.retroBlue.opacity(0.7)],
+                                colors: [Color(themeManager.currentPalette.gameLibraryText).opacity(0.9), Color.retroBlue.opacity(0.7)],
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
                         )
-                        .frame(width: 3, height: 28)
+                        .shadow(color: Color.retroPink.opacity(0.3), radius: 6)
+
+                    Text(system.name.uppercased())
+                        .font(.system(size: 17, weight: .semibold, design: .default))
+                        .tracking(1)
+                        .foregroundStyle(Color(themeManager.currentPalette.gameLibraryText).opacity(0.95))
+                        .shadow(color: Color.retroPink.opacity(0.2), radius: 4)
+
+                    Spacer()
+
+                    // Game count indicator
+                    Text(verbatim: "\(games.count) GAMES")
+                        .font(.system(size: 12, weight: .medium, design: .default))
+                        .tracking(0.8)
+                        .foregroundStyle(Color(themeManager.currentPalette.gameLibraryText).opacity(0.72))
                 }
-
-                // System icon with subtle glow — rendered by TVMediaSystemIconView
-                // to isolate icon-load redraws from the parent shelf.
-                TVMediaSystemIconView(systemIdentifier: system.identifier, size: 30)
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [Color(themeManager.currentPalette.gameLibraryText).opacity(0.9), Color.retroBlue.opacity(0.7)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .shadow(color: Color.retroPink.opacity(0.3), radius: 6)
-
-                Text(system.name.uppercased())
-                    .font(.system(size: 17, weight: .semibold, design: .default))
-                    .tracking(1)
-                    .foregroundStyle(Color(themeManager.currentPalette.gameLibraryText).opacity(0.95))
-                    .shadow(color: Color.retroPink.opacity(0.2), radius: 4)
-
-                Spacer()
-
-                // Game count indicator
-                Text(verbatim: "\(games.count) GAMES")
-                    .font(.system(size: 12, weight: .medium, design: .default))
-                    .tracking(0.8)
-                    .foregroundStyle(Color(themeManager.currentPalette.gameLibraryText).opacity(0.72))
             }
 
             // Horizontal scroll with games + View All card at the end
             let entries = TVMediaShelfEntry.entries(for: Array(games.prefix(Self.shelfGameLimit)), rowID: rowID)
             let viewAllCursorID = TVMediaShelfEntry.cursorID(rowID: rowID, itemID: "viewAll")
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 24) {
+                LazyHStack(alignment: .top, spacing: 24) {
                     ForEach(entries) { entry in
                         TVMediaGameTileView(
                             game: entry.game,
@@ -5322,7 +5333,7 @@ struct TVMediaSearchResultsGrid: View {
     @State private var gridWidth: CGFloat = 0
 
     private let columns = [
-        GridItem(.adaptive(minimum: 260, maximum: 300), spacing: 20)
+        GridItem(.adaptive(minimum: 260, maximum: 300), spacing: 20, alignment: .top)
     ]
 
     var body: some View {

@@ -6,6 +6,7 @@
 /// Created by Joseph Mattiello on 04/07/25.
 ///
 
+import SkinKitWidgets
 import SwiftUI
 import PVThemes
 
@@ -32,6 +33,7 @@ public enum RetroAlertButtonStyle {
 
 /// A retrowave-themed alert view that replaces UIKit alerts with native SwiftUI
 public struct RetroAlertView<Content: View>: View {
+    @Environment(\.appConsoleStyle) private var console
     // MARK: - Properties
 
     /// The title of the alert
@@ -104,15 +106,15 @@ public struct RetroAlertView<Content: View>: View {
                 // Title
                 Text(title)
                     .font(.system(size: 22, weight: .bold))
-                    .foregroundColor(.retroText)
+                    .foregroundColor(console?.ink ?? .retroText)
                     .multilineTextAlignment(.center)
                     .padding(.top, alertType == .standard ? 20 : 8)
-                    .shadow(color: titleGlowColor.opacity(0.8), radius: 8, x: 0, y: 0)
+                    .shadow(color: console == nil ? titleGlowColor.opacity(0.8) : .clear, radius: 8, x: 0, y: 0)
 
                 // Message
                 Text(message)
                     .font(.system(size: 16))
-                    .foregroundColor(.retroText.opacity(0.9))
+                    .foregroundColor((console?.ink ?? .retroText).opacity(0.9))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 20)
                     .lineSpacing(4)
@@ -130,32 +132,24 @@ public struct RetroAlertView<Content: View>: View {
                     .padding(.horizontal, 20)
             }
             .frame(minWidth: 300, maxWidth: 400)
-            .background(
-                ZStack {
-                    // Base background with gradient
-                    LinearGradient(
-                        gradient: Gradient(colors: [
-                            Color.retroBlack,
-                            Color.retroBlack.opacity(0.95)
-                        ]),
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-
-                    // Grid pattern
-                    RetroAlertGridPattern()
-                        .opacity(0.2)
-
-                    // Scanline effect
-                    RetroScanlineOverlay()
-                        .opacity(0.05)
+            .background {
+                if console == nil {
+                    ZStack {
+                        LinearGradient(colors: [.retroBlack, Color.retroBlack.opacity(0.95)],
+                                       startPoint: .top, endPoint: .bottom)
+                        RetroAlertGridPattern().opacity(0.2)
+                        RetroScanlineOverlay().opacity(0.05)
+                    }
                 }
-            )
+            }
+            .consoleDialogPanel()
             .clipShape(RoundedRectangle(cornerRadius: RetroPauseChrome.chromeCornerRadius))
-            .overlay(
-                RoundedRectangle(cornerRadius: RetroPauseChrome.chromeCornerRadius)
-                    .strokeBorder(alertBorderGradient, lineWidth: RetroPauseChrome.panelStrokeLineWidth)
-            )
+            .overlay {
+                if console == nil {
+                    RoundedRectangle(cornerRadius: RetroPauseChrome.chromeCornerRadius)
+                        .strokeBorder(alertBorderGradient, lineWidth: RetroPauseChrome.panelStrokeLineWidth)
+                }
+            }
             .padding(.horizontal, RetroPauseChrome.dialogScreenMargin)
             .onAppear {
                 // Animate spinner for loading type
@@ -375,6 +369,7 @@ struct UIKitTextField: UIViewRepresentable {
 
 /// A retrowave-styled button with optional subtitle support
 public struct RetroAlertButton: View {
+    @Environment(\.appConsoleStyle) private var console
     let title: String
     let subtitle: String?
     let style: RetroAlertButtonStyle
@@ -411,33 +406,46 @@ public struct RetroAlertButton: View {
         let isHighlighted = false
         #endif
         Button(action: action) {
-            VStack(spacing: 2) {
-                HStack(spacing: 6) {
-                    if isLibretroCore {
-                        LibretroCoreBadge(size: 16)
+            if let console {
+                VStack(spacing: 4) {
+                    HStack {
+                        if isLibretroCore { LibretroCoreBadge(size: 16) }
+                        Text(title).font(.headline)
+                    }
+                    if let subtitle { Text(subtitle).font(.footnote) }
+                }
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .consoleKey(style == .destructive ? .quit : (style == .primary ? .resume : .secondary),
+                            style: console, focused: isHighlighted)
+                .contentShape(Rectangle())
+            } else {
+                VStack(spacing: 2) {
+                    HStack(spacing: 6) {
+                        if isLibretroCore {
+                            LibretroCoreBadge(size: 16)
+                                .foregroundColor(textColor)
+                        }
+                        Text(title)
+                            .font(.system(size: 16, weight: .bold))
                             .foregroundColor(textColor)
                     }
-                    Text(title)
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(textColor)
+                    if let subtitle = subtitle {
+                        Text(subtitle)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(textColor.opacity(0.7))
+                    }
                 }
-                if let subtitle = subtitle {
-                    Text(subtitle)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(textColor.opacity(0.7))
-                }
+                .padding(.vertical, subtitle != nil ? 10 : 12)
+                .padding(.horizontal, 24)
+                .frame(maxWidth: .infinity)
+                .background(backgroundGradient)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(focusedBorderGradient, lineWidth: focusedBorderWidth))
+                .scaleEffect(isHighlighted ? 1.03 : 1.0)
+                .shadow(color: isHighlighted ? focusedGlowColor.opacity(0.3) : .clear, radius: 4)
             }
-            .padding(.vertical, subtitle != nil ? 10 : 12)
-            .padding(.horizontal, 24)
-            .frame(maxWidth: .infinity)
-            .background(backgroundGradient)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(focusedBorderGradient, lineWidth: focusedBorderWidth)
-            )
-            .scaleEffect(isHighlighted ? 1.03 : 1.0)
-            .shadow(color: isHighlighted ? focusedGlowColor.opacity(0.3) : .clear, radius: 4)
         }
         #if os(tvOS) || os(iOS)
         .focused($isFocused)
@@ -480,9 +488,7 @@ public struct RetroAlertButton: View {
     private var focusedBorderWidth: CGFloat { 1 }
     #endif
 
-    private var textColor: Color {
-        .white
-    }
+    private var textColor: Color { .white }
 
     private var backgroundGradient: LinearGradient {
         switch style {

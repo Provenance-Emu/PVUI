@@ -1,3 +1,4 @@
+import SkinKitWidgets
 import SwiftUI
 import PVLibrary
 import PVUIBase
@@ -11,6 +12,7 @@ import Defaults
 /// Scales elegantly on focus with neon glow effects
 @available(tvOS 16.0, *)
 struct TVMediaGameTileView<MenuContent: View>: View {
+    @Environment(\.appConsoleStyle) private var console
     @ObservedObject private var themeManager = ThemeManager.shared
     let game: PVGame
     let titleFont: Font
@@ -26,6 +28,8 @@ struct TVMediaGameTileView<MenuContent: View>: View {
     @FocusState private var isFocusedInternal: Bool
     @State private var artwork: UIImage?
     @State private var artworkSize: CGSize?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Default(.scrollLongGameTitles) private var scrollLongTitles
     @State private var glowIntensity: Double = 0.0
     @State private var borderGlow: Double = 0.0
     /// Blur artwork when obfuscation is enabled.
@@ -110,6 +114,28 @@ struct TVMediaGameTileView<MenuContent: View>: View {
         return min(max(calculatedWidth, minWidth), maxWidth)
     }
 
+    @ViewBuilder
+    private var tileTitle: some View {
+        let font = Font.system(size: 15, weight: isFocused ? .semibold : .medium)
+        let title = Text(game.title).font(font).tracking(0.3).multilineTextAlignment(.center)
+        if console != nil {
+            title.lineLimit(2...).fixedSize(horizontal: false, vertical: true)
+        } else {
+            // Focus must not resize the shelf. Scroll only a title that exceeds its two lines.
+            let label = title.lineLimit(2, reservesSpace: true).fixedSize(horizontal: false, vertical: true)
+            if isFocused && scrollLongTitles && !reduceMotion {
+                label.hidden().overlay {
+                    ViewThatFits(in: .vertical) {
+                        title.fixedSize(horizontal: false, vertical: true)
+                        MarqueeText(text: game.title, font: font)
+                    }
+                }
+            } else {
+                label
+            }
+        }
+    }
+
     var body: some View {
         Button(action: onPlay) {
             VStack(spacing: 0) {
@@ -155,18 +181,14 @@ struct TVMediaGameTileView<MenuContent: View>: View {
                 .shadow(color: isFocused ? Color.retroPink.opacity(glowIntensity * 0.6) : .clear, radius: 25, x: 0, y: 8)
                 .shadow(color: isFocused ? Color.retroBlue.opacity(glowIntensity * 0.4) : .clear, radius: 35, x: 0, y: 12)
 
-                // Title with refined typography
-                Text(game.title)
-                    .font(.system(size: 15, weight: isFocused ? .semibold : .medium, design: .default))
-                    .tracking(0.3)
-                    .foregroundStyle(Color(themeManager.currentPalette.gameLibraryCellText).opacity(isFocused ? 1 : 0.85))
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
+                tileTitle
+                    .foregroundStyle(console?.ink ?? Color(themeManager.currentPalette.gameLibraryCellText).opacity(isFocused ? 1 : 0.85))
                     .frame(width: tileWidth)
-                    .padding(.top, 14)
+                    .padding(.top, console == nil ? 14 : 8)
                     .padding(.horizontal, 4)
                     .shadow(color: isFocused ? Color.retroPink.opacity(0.6) : .clear, radius: 6)
             }
+            .consoleWidget(.card)
         }
         .buttonStyle(TVMediaTileButtonStyle(isFocused: isFocused))
         .tvMediaFocusable()

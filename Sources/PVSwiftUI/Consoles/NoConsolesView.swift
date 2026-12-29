@@ -1,3 +1,4 @@
+import SkinKitWidgets
 ///
 /// NoConsolesView.swift
 /// PVUI
@@ -104,7 +105,7 @@ public struct NoConsolesView: SwiftUI.View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button { delegate?.didTapAddGames() } label: {
-                Label("Add games", systemImage: "plus")
+                Label("Add games", systemImage: "plus").consoleToolLabel()
                     .font(.body.weight(.semibold))
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .contentShape(Rectangle())
