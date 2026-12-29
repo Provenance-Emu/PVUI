@@ -4063,7 +4063,7 @@ struct TVMediaAllGamesGrid: View {
     @State private var gridWidth: CGFloat = 0
 
     private let columns = [
-        GridItem(.adaptive(minimum: 260, maximum: 300), spacing: 20)
+        GridItem(.adaptive(minimum: 260, maximum: 300), spacing: 20, alignment: .top)
     ]
 
     var body: some View {
@@ -5014,7 +5014,7 @@ struct TVMediaShelf: View {
 
             let entries = TVMediaShelfEntry.entries(for: items, rowID: rowID)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: itemSpacing) {
+                LazyHStack(alignment: .top, spacing: itemSpacing) {
                     ForEach(entries) { entry in
                         TVMediaGameTileView(
                             game: entry.game,
@@ -5138,7 +5138,7 @@ struct TVMediaSystemShelfRow: View {
             let entries = TVMediaShelfEntry.entries(for: Array(games.prefix(Self.shelfGameLimit)), rowID: rowID)
             let viewAllCursorID = TVMediaShelfEntry.cursorID(rowID: rowID, itemID: "viewAll")
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 24) {
+                LazyHStack(alignment: .top, spacing: 24) {
                     ForEach(entries) { entry in
                         TVMediaGameTileView(
                             game: entry.game,
@@ -5333,7 +5333,7 @@ struct TVMediaSearchResultsGrid: View {
     @State private var gridWidth: CGFloat = 0
 
     private let columns = [
-        GridItem(.adaptive(minimum: 260, maximum: 300), spacing: 20)
+        GridItem(.adaptive(minimum: 260, maximum: 300), spacing: 20, alignment: .top)
     ]
 
     var body: some View {
