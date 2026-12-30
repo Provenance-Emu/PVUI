@@ -183,6 +183,23 @@ extension TVBezel {
 }
 
 extension TVBezelScene {
+    /// Standalone presets supply their own picture passes. Neither output nests a tube
+    /// filter inside one, so flat glass here means the player disabled screen effects.
+    static func outputScene(bezel: TVBezel, lightsRoom: Bool, flatGlass: Bool, scenePixelWidth: CGFloat,
+                            key: String, canvas: CGSize, shape: TVBezelPictureShape,
+                            hasPreset: (String) -> Bool = BezelEnvironment.current.hasShaderPreset) -> TVBezelScene? {
+        if bezel.presetID != nil && flatGlass {
+            return make(bezel: bezel, screenEffect: .none, scenePixelWidth: scenePixelWidth, key: key,
+                        canvas: canvas, shape: shape, hasPreset: hasPreset)
+        }
+        return make(bezel: bezel, lightsRoom: lightsRoom, flatGlass: flatGlass, scenePixelWidth: scenePixelWidth,
+                    key: key, canvas: canvas, shape: shape, hasPreset: hasPreset)
+    }
+
+    var usesStandalonePictureEffects: Bool {
+        borderPNG == nil && presetID != TVBezelShader.bezelOnlyID
+    }
+
     /// The scene's preset in Provenance's shader library, with this TV's values. `nil` when
     /// the library does not have the preset.
     func resolvedShader(catalog: ShaderCatalog = .shared) -> ResolvedShader? {

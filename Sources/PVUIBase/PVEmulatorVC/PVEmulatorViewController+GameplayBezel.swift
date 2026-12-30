@@ -113,7 +113,7 @@ extension PVEmulatorViewController {
         let selected = store.resolvedShader(gameMD5: shaderGameMD5, systemID: shaderSystemID, screenType: core.screenType)
         var tubeFilter: ResolvedShader?
         let disabled: Set<BezelEffect> = bezel?.image == nil ? disabledBezelEffects : []
-        let bypass = disabled.contains(.screenEffects) && bezel?.presetID == nil
+        let bypass = bezel != nil && disabled.contains(.screenEffects)
         if let bezel, bezel.presetID == nil, !bypass {
             if let selected, !TVBezelShader.isBezelFilter(selected.entry) {
                 if bezel.image == nil {
