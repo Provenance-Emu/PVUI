@@ -916,6 +916,8 @@ final class NearbyPeerLibraryModel {
                     }
                     try Task.checkCancellation()
                     self?.importedGameIDs[item.id] = game.md5Hash
+                    // A previously evicted game must switch from Download to Play immediately.
+                    self?.owner?.loadLocalLibrary()
                     if let self { UserDefaults.standard.set(self.importedGameIDs, forKey: "LibrarySharing.games." + self.peer.id) }
                     staging.markHandedOff(pulled.folder)
                     self?.copies[item.id] = .completed

@@ -28,13 +28,7 @@ struct RemoteLibraryView: View {
     var includesLocal = false
 
     @Environment(\.librarySourceMenu) private var sourceMenu
-    @ObservedResults(PVGame.self, filter: NSPredicate(format: "isHiddenPatchVariant == false"),
-                     sortDescriptor: RealmSwift.SortDescriptor(keyPath: "title")) private var games
-
-    private var localGames: [PVGame] {
-        guard includesLocal else { return [] }
-        return LibraryGameFilter.games(Array(games), matching: model.searchText, title: \.title)
-    }
+    @StateObject private var localGames = CombinedLibraryGames()
 
     private func localID(_ game: PVGame) -> LibraryCopyID? {
         LibraryCopyID(system: game.systemIdentifier, hash: game.md5Hash)
@@ -102,7 +96,13 @@ struct RemoteLibraryView: View {
             }
         }
         .onAppear { model.appear() }
-        .onDisappear { model.cancel() }
+        .onChange(of: includesLocal ? model.searchText : nil, initial: true) { _, search in
+            localGames.observe(search: search)
+        }
+        .onDisappear {
+            localGames.observe(search: nil)
+            model.cancel()
+        }
         .sheet(isPresented: $showingConnection) {
             NavigationStack {
                 NearbyPeerLibraryView(model: model, managesLifetime: false)
@@ -131,26 +131,15 @@ struct RemoteLibraryView: View {
 
     // MARK: - Library
 
-    private func combinedCopies(_ local: [PVGame], remote: [RemoteLibraryItem]) -> CombinedLibraryCopies {
-        guard !local.isEmpty, !remote.isEmpty else { return CombinedLibraryCopies(visible: [:], remote: [], missing: []) }
-        let remoteIDs = Set(remote.compactMap { remoteID($0) })
-        var paths: [LibraryCopyID: String] = [:]
-        for game in local {
-            if let id = localID(game), remoteIDs.contains(id) {
-                paths[id] = game.file?.partialPath ?? ""
-            }
-        }
-        return CombinedLibraryCopies(visible: paths, remote: remoteIDs, missing: missingFiles)
-    }
-
     private var library: some View {
-        let visible = localGames
+        let visible = includesLocal ? localGames.snapshot : CombinedLibraryGames.Snapshot()
         let remote = model.phase == .loaded ? model.allItems : []
-        let copies = combinedCopies(visible, remote: remote)
+        let remoteIDs: Set<LibraryCopyID> = visible.paths.isEmpty ? [] : Set(remote.compactMap { remoteID($0) })
+        let copies = CombinedLibraryCopies(visible: visible.paths, remote: remoteIDs, missing: missingFiles)
         let fileCheck = FileCheck(paths: copies.matches, transfer: model.activeServerGame?.id, phase: scenePhase)
-        let local = visible.filter { copies.showsLocal(localID($0)) }
-        let localBySystem = Dictionary(grouping: local, by: \.systemIdentifier)
-        let all = includesLocal ? remote.filter { copies.showsRemote(remoteID($0)) } : remote
+        let local = copies.missing.isEmpty ? visible.games : visible.games.filter { copies.showsLocal(localID($0)) }
+        let localBySystem = copies.missing.isEmpty ? visible.bySystem : Dictionary(grouping: local, by: \.systemIdentifier)
+        let all = copies.matches.isEmpty ? remote : remote.filter { copies.showsRemote(remoteID($0)) }
         let bySystem = Dictionary(grouping: all) { $0.systemIdentifier?.rawValue ?? "" }
         let systems = Set(localBySystem.keys).union(bySystem.keys).sorted().compactMap { SystemIdentifier(rawValue: $0) }
         let clearance = selectorMetrics.clearance + bottomSafeAreaInset
