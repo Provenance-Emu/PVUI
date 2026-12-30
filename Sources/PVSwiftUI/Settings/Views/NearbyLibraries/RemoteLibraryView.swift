@@ -20,6 +20,12 @@ import PVThemes
 import PVUIBase
 import SwiftUI
 
+private struct LibraryFileCheck: Equatable {
+    let paths: [LibraryCopyID: [String]]
+    let transfer: String?
+    let phase: ScenePhase
+}
+
 @available(iOS 17.0, *)
 struct RemoteLibraryView: View {
     let model: NearbyPeerLibraryModel
@@ -41,14 +47,8 @@ struct RemoteLibraryView: View {
     @State private var missingFiles: Set<LibraryCopyID> = []
     @Environment(\.scenePhase) private var scenePhase
 
-    private struct FileCheck: Equatable {
-        let paths: [LibraryCopyID: [String]]
-        let transfer: String?
-        let phase: ScenePhase
-    }
-
     /// Pass just relative paths to the worker. Realm objects stay on the UI thread.
-    private func checkFiles(_ request: FileCheck) async {
+    private func checkFiles(_ request: LibraryFileCheck) async {
         guard request.phase == .active else { return }
         guard !request.paths.isEmpty else {
             missingFiles = []
@@ -162,7 +162,7 @@ struct RemoteLibraryView: View {
         let remote = model.phase == .loaded ? model.allItems : []
         let remoteIDs: Set<LibraryCopyID> = visible.paths.isEmpty ? [] : Set(remote.compactMap { remoteID($0) })
         let copies = CombinedLibraryCopies(visible: visible.paths, remote: remoteIDs, missing: missingFiles)
-        let fileCheck = FileCheck(paths: copies.matches, transfer: model.activeServerGame?.id, phase: scenePhase)
+        let fileCheck = LibraryFileCheck(paths: copies.matches, transfer: model.activeServerGame?.id, phase: scenePhase)
         let local = copies.missing.isEmpty ? visible.games : visible.games.filter { copies.showsLocal(localID($0)) }
         let localBySystem = copies.missing.isEmpty ? visible.bySystem : Dictionary(grouping: local, by: \.systemIdentifier)
         let all = copies.matches.isEmpty ? remote : remote.filter { copies.showsRemote(remoteID($0)) }
