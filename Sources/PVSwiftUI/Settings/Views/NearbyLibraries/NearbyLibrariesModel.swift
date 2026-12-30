@@ -953,7 +953,11 @@ final class NearbyPeerLibraryModel {
             throw LibrarySharingError.itemUnavailable
         }
         let snapshot = game.freeze()
-        try ServerImportFile.verify(snapshot.file?.url, outside: stagingFolder)
+        // Use the same local-first resolution as the emulator before falling back to the legacy URL.
+        let resolved = snapshot.file.flatMap { file in
+            file.partialPath.isEmpty ? nil : FileLocationResolver.shared.resolve(file.partialPath).url
+        }
+        try ServerImportFile.verify(resolved ?? snapshot.file?.url, outside: stagingFolder)
         return snapshot
     }
 
