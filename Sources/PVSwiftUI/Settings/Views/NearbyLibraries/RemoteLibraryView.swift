@@ -13,6 +13,8 @@ import PVLibrary
 import PVLibrarySharing
 import PVRemoteLibraryUI
 import PVSettings
+import RealmSwift
+import PVRealm
 import PVSystems
 import PVThemes
 import PVUIBase
@@ -23,6 +25,22 @@ struct RemoteLibraryView: View {
     let model: NearbyPeerLibraryModel
     /// The local library's system order, so both libraries list systems the same way.
     var sortAscending = true
+    var includesLocal = false
+
+    @Environment(\.librarySourceMenu) private var sourceMenu
+    @ObservedResults(PVGame.self, filter: NSPredicate(format: "isHiddenPatchVariant == false"),
+                     sortDescriptor: RealmSwift.SortDescriptor(keyPath: "title")) private var games
+
+    private var localGames: [PVGame] {
+        guard includesLocal else { return [] }
+        return LibraryGameFilter.games(Array(games), matching: model.searchText, title: \.title)
+    }
+
+    private var visibleSystems: [SystemIdentifier] {
+        guard includesLocal else { return model.systems }
+        let local = localGames.compactMap { SystemIdentifier(rawValue: $0.systemIdentifier) }
+        return Array(Set(model.systems).union(local)).sorted { $0.rawValue < $1.rawValue }
+    }
 
     @Environment(\.libraryBottomSafeAreaInset) private var bottomSafeAreaInset
     @ObservedObject private var themeManager = ThemeManager.shared
@@ -42,12 +60,13 @@ struct RemoteLibraryView: View {
             } else {
                 // Pairing, sign-in, waiting and failures are not a library: the Nearby screen shows them.
                 NearbyPeerLibraryView(model: model, managesLifetime: false)
+                    .safeAreaInset(edge: .bottom) { sourceMenu }
             }
         }
         .onAppear { model.appear() }
         .onDisappear { model.cancel() }
-        .onChange(of: model.systems, initial: true) { _, systems in updateTabs(systems) }
-        .onChange(of: sortAscending) { _, _ in updateTabs(model.systems) }
+        .onChange(of: visibleSystems, initial: true) { _, systems in updateTabs(systems) }
+        .onChange(of: sortAscending) { _, _ in updateTabs(visibleSystems) }
         .alert(
             downloadSelection?.title ?? "Play Game",
             isPresented: Binding(get: { downloadSelection != nil }, set: { if !$0 { downloadSelection = nil } }),
@@ -64,21 +83,23 @@ struct RemoteLibraryView: View {
     // MARK: - Library
 
     private var library: some View {
-        let sections = model.sections
-        let bySystem = Dictionary(uniqueKeysWithValues: sections.map { ($0.system.rawValue, $0.items) })
-        let all = model.allItems
+        let local = localGames
+        let localBySystem = Dictionary(grouping: local, by: \.systemIdentifier)
+        let all = includesLocal ? model.allItems.filter { !model.isInLibrary($0) || model.isMissingFile($0) } : model.allItems
+        let bySystem = Dictionary(grouping: all) { $0.systemIdentifier?.rawValue ?? "" }
         let clearance = selectorMetrics.clearance + bottomSafeAreaInset
         return VStack(spacing: 0) {
-            header(gameCount: all.count)
+            header(gameCount: all.count + local.count)
             TabView(selection: $selectedTab) {
                 RemoteLibraryPage(
-                    model: model, items: all, emptyText: emptyText, footer: unsupportedText,
+                    model: model, localGames: local, items: all, emptyText: emptyText, footer: unsupportedText,
                     bottomClearance: clearance, status: status(for:), perform: perform(on:)
                 )
                 .tag(Self.allTab)
                 ForEach(tabs) { tab in
                     RemoteLibraryPage(
-                        model: model, items: bySystem[tab.id] ?? [], emptyText: emptyText, footer: nil,
+                        model: model, localGames: localBySystem[tab.id] ?? [], items: bySystem[tab.id] ?? [],
+                        emptyText: emptyText, footer: nil,
                         bottomClearance: clearance, status: status(for:), perform: perform(on:)
                     )
                     .tag(tab.id)
@@ -260,6 +281,7 @@ private struct RemoteSystemTab: Identifiable {
 @available(iOS 17.0, *)
 private struct RemoteLibraryPage: View {
     let model: NearbyPeerLibraryModel
+    let localGames: [PVGame]
     let items: [RemoteLibraryItem]
     let emptyText: String
     let footer: String?
@@ -279,7 +301,7 @@ private struct RemoteLibraryPage: View {
 
     var body: some View {
         ScrollView {
-            if items.isEmpty {
+            if items.isEmpty && localGames.isEmpty {
                 Text(emptyText)
                     .font(.callout)
                     .foregroundStyle(Color(themeManager.currentPalette.gameLibraryText).opacity(0.7))
@@ -288,6 +310,13 @@ private struct RemoteLibraryPage: View {
                     .padding(.top, 40)
             }
             LazyVGrid(columns: columns, spacing: LibraryGrid.spacing) {
+                ForEach(localGames, id: \.md5Hash) { game in
+                    GameItemView(game: game, constrainHeight: false, sectionContext: .allGames) {
+                        SceneCoordinator.shared.launchGame(game.freeze())
+                    }
+                    .onDrag { game.romDragProvider() }
+                    .accessibilityHint("Play local game")
+                }
                 ForEach(items) { item in
                     let game = model.libraryGame(for: item)
                     let itemStatus = status(item)
