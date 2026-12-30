@@ -43,14 +43,16 @@ public struct PVLibraryRootView: View {
     #if os(iOS)
     @SceneStorage("LibrarySharing.combinedServer") private var combinedServer = ""
 
-    private var sourceMenu: LibrarySourceMenu? {
+    @State private var pendingScope: LibraryScope = .remote
+
+    private var sourceMenu: LibrarySourceMenu {
         let saved = contentLibraries.contentServers.map { server in
             let peer = contentLibraries.contentServerPeer(server)
             return LibrarySourceMenu.Server(id: peer.id, name: server.url.host ?? peer.serviceName)
         }
-        guard !saved.isEmpty || !contentServerDiscovery.servers.isEmpty else { return nil }
         return LibrarySourceMenu(saved: saved, discovered: contentServerDiscovery.servers,
-                                 serverID: $selectedContentServerID, combinedServer: $combinedServer) { server in
+                                 serverID: $selectedContentServerID, combinedServer: $combinedServer) { server, scope in
+            pendingScope = scope
             selectedContentServer = server
             showingContentServers = true
         }
@@ -104,8 +106,16 @@ public struct PVLibraryRootView: View {
             }
             .modifier(LibrarySidebarSheetPresenter(viewModel: navigation.viewModel))
             #if os(iOS) || os(tvOS)
-            .sheet(isPresented: $showingContentServers, onDismiss: { selectedContentServer = nil }) {
+            .sheet(isPresented: $showingContentServers, onDismiss: {
+                selectedContentServer = nil
+                #if os(iOS)
+                pendingScope = .remote
+                #endif
+            }) {
                 NearbyLibrariesSheet(initialServer: selectedContentServer, model: contentLibraries) { id in
+                    #if os(iOS)
+                    combinedServer = pendingScope.selection(server: id)?.combinedServer ?? ""
+                    #endif
                     selectedContentServerID = id
                     showingContentServers = false
                 }

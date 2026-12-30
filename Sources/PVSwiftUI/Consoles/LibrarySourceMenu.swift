@@ -24,6 +24,13 @@ enum LibraryScope: String, CaseIterable, Identifiable {
         }
     }
 
+    /// A nil result defers the selection until a server is saved.
+    func selection(server: String?) -> (serverID: String, combinedServer: String)? {
+        if self == .local { return ("", "") }
+        guard let server, !server.isEmpty else { return nil }
+        return (server, self == .combined ? server : "")
+    }
+
     static func current(server: String, combinedServer: String) -> Self {
         if server.isEmpty { return .local }
         return server == combinedServer ? .combined : .remote
@@ -45,18 +52,23 @@ struct LibrarySourceMenu: View {
     let discovered: [DiscoveredContentServer]
     @Binding var serverID: String
     @Binding var combinedServer: String
-    let manage: (DiscoveredContentServer?) -> Void
+    let manage: (DiscoveredContentServer?, LibraryScope) -> Void
     @Environment(\.appConsoleStyle) private var console
     @ObservedObject private var themeManager = ThemeManager.shared
+
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var scope: LibraryScope { .current(server: serverID, combinedServer: combinedServer) }
     private var active: Server? { saved.first { $0.id == serverID } }
 
     private func select(_ next: LibraryScope, server: Server? = nil) {
         let selected = server ?? active ?? saved.first
-        guard next == .local || selected != nil else { manage(nil); return }
-        serverID = next == .local ? "" : selected?.id ?? ""
-        combinedServer = next == .combined ? serverID : ""
+        guard let selection = next.selection(server: selected?.id) else {
+            manage(nil, next)
+            return
+        }
+        serverID = selection.serverID
+        combinedServer = selection.combinedServer
     }
 
     var body: some View {
@@ -79,23 +91,26 @@ struct LibrarySourceMenu: View {
             }
             Section("Nearby") {
                 ForEach(discovered) { server in
-                    Button { manage(server) } label: { Label(server.name, systemImage: "network") }
+                    Button { manage(server, scope == .combined ? .combined : .remote) } label: { Label(server.name, systemImage: "network") }
                 }
-                Button("Add Emulation Server", systemImage: "plus") { manage(nil) }
+                Button("Add Emulation Server", systemImage: "plus") { manage(nil, scope == .combined ? .combined : .remote) }
             }
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: scope.symbol)
-                Text(scope.title).lineLimit(1)
+                if !typeSize.isAccessibilitySize {
+                    Text(scope.title).lineLimit(1)
+                }
                 Image(systemName: "chevron.down").imageScale(.small)
             }
             .font(.caption.weight(.semibold))
             .foregroundStyle(console?.ink ?? Color(themeManager.currentPalette.gameLibraryText))
-            .frame(minHeight: 44)
+            .frame(minWidth: 44, minHeight: 44)
             .padding(.horizontal, 8)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(scope.title)
         .accessibilityLabel("Library source")
         .accessibilityValue([scope.title, active?.name].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint("Choose local games, server games or both. Manage nearby servers.")

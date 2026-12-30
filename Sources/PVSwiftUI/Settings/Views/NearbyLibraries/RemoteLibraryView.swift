@@ -36,14 +36,50 @@ struct RemoteLibraryView: View {
         return LibraryGameFilter.games(Array(games), matching: model.searchText, title: \.title)
     }
 
-    private var visibleSystems: [SystemIdentifier] {
-        guard includesLocal else { return model.systems }
-        let local = localGames.compactMap { SystemIdentifier(rawValue: $0.systemIdentifier) }
-        return Array(Set(model.systems).union(local)).sorted { $0.rawValue < $1.rawValue }
+    private func localID(_ game: PVGame) -> LibraryCopyID? {
+        LibraryCopyID(system: game.systemIdentifier, hash: game.md5Hash)
+    }
+
+    private func remoteID(_ item: RemoteLibraryItem) -> LibraryCopyID? {
+        LibraryCopyID(system: item.systemIdentifier?.rawValue, hash: item.md5, importedID: model.importedGameIDs[item.id])
+    }
+
+    @State private var missingFiles: Set<LibraryCopyID> = []
+    @Environment(\.scenePhase) private var scenePhase
+
+    private struct FileCheck: Equatable {
+        let paths: [LibraryCopyID: String]
+        let transfer: String?
+        let phase: ScenePhase
+    }
+
+    /// Pass just relative paths to the worker. Realm objects stay on the UI thread.
+    private func checkFiles(_ request: FileCheck) async {
+        guard request.phase == .active else { return }
+        guard !request.paths.isEmpty else {
+            missingFiles = []
+            return
+        }
+        let missing = await withTaskGroup(of: Set<LibraryCopyID>.self) { group in
+            group.addTask(priority: .utility) { [paths = request.paths] in
+                var result = Set<LibraryCopyID>()
+                let resolver = FileLocationResolver.shared
+                for (id, path) in paths {
+                    if Task.isCancelled { break }
+                    if path.isEmpty || !FileManager.default.fileExists(atPath: resolver.bestURL(for: path).path) {
+                        result.insert(id)
+                    }
+                }
+                return result
+            }
+            return await group.next() ?? []
+        }
+        if !Task.isCancelled { missingFiles = missing }
     }
 
     @Environment(\.libraryBottomSafeAreaInset) private var bottomSafeAreaInset
     @ObservedObject private var themeManager = ThemeManager.shared
+    @State private var showingConnection = false
     @State private var selectedTab = Self.allTab
     private var selectorMetrics = SystemSelectorMetrics()
     @State private var tabs: [RemoteSystemTab] = []
@@ -55,18 +91,29 @@ struct RemoteLibraryView: View {
 
     var body: some View {
         Group {
-            if model.phase == .loaded {
+            if includesLocal || model.phase == .loaded {
                 library
             } else {
-                // Pairing, sign-in, waiting and failures are not a library: the Nearby screen shows them.
+                // Keep the Nearby screen's existing sign-in, pairing and recovery flow.
                 NearbyPeerLibraryView(model: model, managesLifetime: false)
                     .safeAreaInset(edge: .bottom) { sourceMenu }
             }
         }
         .onAppear { model.appear() }
         .onDisappear { model.cancel() }
-        .onChange(of: visibleSystems, initial: true) { _, systems in updateTabs(systems) }
-        .onChange(of: sortAscending) { _, _ in updateTabs(visibleSystems) }
+        .sheet(isPresented: $showingConnection) {
+            NavigationStack {
+                NearbyPeerLibraryView(model: model, managesLifetime: false)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showingConnection = false }
+                        }
+                    }
+            }
+        }
+        .onChange(of: model.phase) { _, phase in
+            if phase == .loaded { showingConnection = false }
+        }
         .alert(
             downloadSelection?.title ?? "Play Game",
             isPresented: Binding(get: { downloadSelection != nil }, set: { if !$0 { downloadSelection = nil } }),
@@ -82,11 +129,28 @@ struct RemoteLibraryView: View {
 
     // MARK: - Library
 
+    private func combinedCopies(_ local: [PVGame], remote: [RemoteLibraryItem]) -> CombinedLibraryCopies {
+        guard !local.isEmpty, !remote.isEmpty else { return CombinedLibraryCopies(visible: [:], remote: [], missing: []) }
+        let remoteIDs = Set(remote.compactMap { remoteID($0) })
+        var paths: [LibraryCopyID: String] = [:]
+        for game in local {
+            if let id = localID(game), remoteIDs.contains(id) {
+                paths[id] = game.file?.partialPath ?? ""
+            }
+        }
+        return CombinedLibraryCopies(visible: paths, remote: remoteIDs, missing: missingFiles)
+    }
+
     private var library: some View {
-        let local = localGames
+        let visible = localGames
+        let remote = model.phase == .loaded ? model.allItems : []
+        let copies = combinedCopies(visible, remote: remote)
+        let fileCheck = FileCheck(paths: copies.matches, transfer: model.activeServerGame?.id, phase: scenePhase)
+        let local = visible.filter { copies.showsLocal(localID($0)) }
         let localBySystem = Dictionary(grouping: local, by: \.systemIdentifier)
-        let all = includesLocal ? model.allItems.filter { !model.isInLibrary($0) || model.isMissingFile($0) } : model.allItems
+        let all = includesLocal ? remote.filter { copies.showsRemote(remoteID($0)) } : remote
         let bySystem = Dictionary(grouping: all) { $0.systemIdentifier?.rawValue ?? "" }
+        let systems = Set(localBySystem.keys).union(bySystem.keys).sorted().compactMap { SystemIdentifier(rawValue: $0) }
         let clearance = selectorMetrics.clearance + bottomSafeAreaInset
         return VStack(spacing: 0) {
             header(gameCount: all.count + local.count)
@@ -112,6 +176,9 @@ struct RemoteLibraryView: View {
                 .padding(.bottom, LibraryLayout.systemSelectorBottomGap + bottomSafeAreaInset)
         }
         .safeAreaInset(edge: .top, spacing: 0) { transferBanner }
+        .onChange(of: systems, initial: true) { _, value in updateTabs(value) }
+        .onChange(of: sortAscending) { _, _ in updateTabs(systems) }
+        .task(id: fileCheck) { await checkFiles(fileCheck) }
     }
 
     private func header(gameCount: Int) -> some View {
@@ -120,7 +187,7 @@ struct RemoteLibraryView: View {
                 Label(model.title, systemImage: NearbyPeerSymbol.symbol(for: model.peer.app))
                     .font(.headline)
                     .lineLimit(1)
-                Text("\(gameCount) game\(gameCount == 1 ? "" : "s")")
+                Text(LibraryLayout.gameCountText(gameCount))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -131,11 +198,20 @@ struct RemoteLibraryView: View {
                         .accessibilityLabel("Loading the rest of the library")
                 }
                 Spacer(minLength: 0)
-                if model.serverLibraries.count > 1 {
+                if model.phase == .loaded && model.serverLibraries.count > 1 {
                     libraryMenu
                 }
             }
-            if isServer {
+            if model.phase != .loaded {
+                Button { showingConnection = true } label: {
+                    connectionStatus
+                        .font(.subheadline)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityHint("Open server connection details")
+            }
+            if isServer && (model.phase == .loaded || !model.searchText.isEmpty) {
                 TextField(
                     "Search games",
                     text: Binding(get: { model.searchText }, set: { model.searchText = $0 })
@@ -154,6 +230,23 @@ struct RemoteLibraryView: View {
         .foregroundStyle(Color(themeManager.currentPalette.gameLibraryText))
         .padding(.horizontal, LibraryGrid.spacing * 1.6)
         .padding(.vertical, 8)
+    }
+
+    @ViewBuilder
+    private var connectionStatus: some View {
+        switch model.phase {
+        case .idle, .loading:
+            HStack {
+                ProgressView().controlSize(.small)
+                Text("Connecting to server…")
+            }
+        case .failed:
+            Label("Server connection details", systemImage: "exclamationmark.triangle")
+        case .needsPairing, .enteringCode, .confirmingCode:
+            Label("Pair with server", systemImage: "key")
+        case .loaded:
+            EmptyView()
+        }
     }
 
     private var libraryMenu: some View {
@@ -189,6 +282,9 @@ struct RemoteLibraryView: View {
     }
 
     private var emptyText: String {
+        if includesLocal && model.phase != .loaded {
+            return model.searchText.isEmpty ? "No local games." : "No local games match your search."
+        }
         if model.isLoadingRest { return "Loading games…" }
         return model.searchText.isEmpty
             ? "\(model.title) isn't sharing any games Provenance can play."
@@ -196,6 +292,7 @@ struct RemoteLibraryView: View {
     }
 
     private var unsupportedText: String? {
+        guard model.phase == .loaded else { return nil }
         let count = model.unsupportedCount
         guard count > 0 else { return nil }
         return "\(count) more game\(count == 1 ? " isn't" : "s aren't") supported by Provenance."
@@ -221,11 +318,12 @@ struct RemoteLibraryView: View {
     // MARK: - Actions
 
     private func action(for item: RemoteLibraryItem) -> NearbyItemAction {
-        NearbyItemAction(
+        let missing = model.isMissingFile(item) || (includesLocal && remoteID(item).map(missingFiles.contains) == true)
+        return NearbyItemAction(
             copyState: model.copies[item.id],
             inLibrary: model.isInLibrary(item),
-            missingFile: model.isMissingFile(item),
-            canPlay: isServer && model.canPlay(item),
+            missingFile: missing,
+            canPlay: isServer && !missing && model.canPlay(item),
             isContentServer: isServer
         )
     }
