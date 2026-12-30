@@ -314,11 +314,8 @@ public final class PVApplicationServices: NSObject, ObservableObject {
             iCloudSettingsSync.setup()
         }
 
-        // Cross-app entitlements over the shared same-team keychain. Honor an
-        // active iFly Pro first (it may unlock Plus), then mirror our own Plus
-        // out for iFly (now + a delayed pass for StoreKit's async load).
+        // Verify the store environment before reading or writing shared Plus records.
         Task { @MainActor in
-            CrossAppEntitlementReader.applySiblingGrantIfNeeded()
             CrossAppEntitlementPublisher.publishPlusStateAtLaunch()
         }
 
@@ -582,7 +579,6 @@ public final class PVApplicationServices: NSObject, ObservableObject {
         // Re-check both directions (a purchase/restore may have happened in
         // either app since launch; FreemiumKit exposes no purchase hook to ride).
         Task { @MainActor in
-            CrossAppEntitlementReader.applySiblingGrantIfNeeded()
             CrossAppEntitlementPublisher.publishPlusState()
         }
     }
