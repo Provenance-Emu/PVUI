@@ -1323,7 +1323,7 @@ private struct AppSection: View {
             /// Information about PVSystems
             ControllerNavigationLink(destination: SystemSettingsView()) {
                 SettingsRow(title: "Systems",
-                            subtitle: "Information on system cores, their bioses, links and stats.",
+                            subtitle: "Check core support, BIOS files and controller layouts.",
                             icon: .sfSymbol("square.stack.3d.down.forward"))
             }
             #if os(tvOS)
@@ -1333,7 +1333,7 @@ private struct AppSection: View {
             /// Links to projects
             ControllerNavigationLink(destination: CoreProjectsView()) {
                 SettingsRow(title: "Cores",
-                            subtitle: "Emulator cores provided by these projects.",
+                            subtitle: "Browse emulator projects and the systems they support.",
                             icon: .sfSymbol("square.3.layers.3d.middle.filled"))
             }
             #if os(tvOS)

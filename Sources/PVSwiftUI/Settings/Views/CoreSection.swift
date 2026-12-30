@@ -9,275 +9,228 @@ import SwiftUI
 import PVThemes
 import PVLibrary
 import PVUIBase
+import SkinKitWidgets
+
+/// Shared search and results surface for the two views of the emulator catalog.
+struct EmulatorCatalog<Rows: View>: View {
+    let title: String
+    let prompt: String
+    @Binding var searchText: String
+    let resultCount: Int
+    @ViewBuilder let rows: () -> Rows
+    @ObservedObject private var manager = ThemeManager.shared
+    @Environment(\.appConsoleStyle) private var console
+
+    var body: some View {
+        let palette = manager.currentPalette
+        VStack(spacing: 0) {
+            Group {
+                if let console {
+                    ConsoleSearchField(console, text: $searchText) { searchField }
+                } else {
+                    HStack {
+                        Image(systemName: "magnifyingglass").accessibilityHidden(true)
+                        searchField
+                        if !searchText.isEmpty {
+                            Button { searchText = "" } label: {
+                                Image(systemName: "xmark.circle.fill").frame(minWidth: 44, minHeight: 44)
+                            }
+                            .accessibilityLabel("Clear search")
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 48)
+                    .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                }
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    Text("\(title) · \(resultCount)")
+                        .font(.subheadline.bold())
+                        .consoleSectionLabel()
+                        .accessibilityAddTraits(.isHeader)
+                    if resultCount == 0 {
+                        if searchText.isEmpty {
+                            ContentUnavailableView("Nothing available", systemImage: "tray")
+                        } else {
+                            ContentUnavailableView.search(text: searchText)
+                        }
+                    }
+                    rows()
+                }
+                .padding()
+            }
+            #if os(tvOS)
+            .focusSection()
+            #endif
+        }
+        .frame(maxWidth: 960)
+        .frame(maxWidth: .infinity)
+        .tvOSSettingsHorizontalPadding()
+        .foregroundStyle(console?.ink ?? Color(palette.settingsCellText ?? palette.gameLibraryText))
+        .tint(console?.accent ?? Color(palette.defaultTintColor))
+        .consoleScreen(title)
+        .background(Color(palette.gameLibraryBackground).ignoresSafeArea())
+        #if os(tvOS)
+        .tvOSNavigationSupport(title: title)
+        #else
+        .navigationTitle(title)
+        #endif
+        .settingsSubpageTracking()
+    }
+
+    private var searchField: some View {
+        TextField(prompt, text: $searchText)
+            .autocorrectionDisabled()
+            .accessibilityLabel(prompt)
+    }
+}
+
+#if os(tvOS)
+private struct CatalogFocusStyle: ViewModifier {
+    @Environment(\.appConsoleStyle) private var console
+    @ObservedObject private var manager = ThemeManager.shared
+
+    func body(content: Content) -> some View {
+        let accent = console?.accent ?? Color(manager.currentPalette.defaultTintColor)
+        content.retroFocusButtonStyle(focusScale: 1.02, primaryColor: accent, secondaryColor: accent, showGlow: false)
+    }
+}
+#endif
+
+extension View {
+    /// Use the catalog tint for remote focus while retaining controller navigation on iOS.
+    @ViewBuilder
+    func catalogButtonStyle() -> some View {
+        #if os(tvOS)
+        self.modifier(CatalogFocusStyle())
+        #else
+        self.controllerButtonStyle(.plain)
+        #endif
+    }
+}
+
+/// Keep the disclosure button separate from links, copy actions and layout choices.
+struct CatalogEntry<Icon: View, Summary: View, Details: View>: View {
+    @ViewBuilder let icon: () -> Icon
+    @ViewBuilder let summary: () -> Summary
+    @ViewBuilder let details: () -> Details
+    @State private var expanded = false
+    @ObservedObject private var manager = ThemeManager.shared
+    @Environment(\.appConsoleStyle) private var console
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric private var iconSize: CGFloat = 44
+
+    var body: some View {
+        let palette = manager.currentPalette
+        let accent = console?.accent ?? Color(palette.defaultTintColor)
+        VStack(alignment: .leading, spacing: 0) {
+            Button { expanded.toggle() } label: {
+                HStack(spacing: 12) {
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        icon()
+                            .foregroundStyle(accent)
+                            .frame(width: iconSize, height: iconSize)
+                            .background(accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        summary()
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        .font(.footnote.bold()).foregroundStyle(accent)
+                        .accessibilityHidden(true)
+                }
+                .padding(12)
+                .contentShape(Rectangle())
+            }
+            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+            .catalogButtonStyle()
+            if expanded {
+                Divider()
+                VStack(alignment: .leading, spacing: 12) {
+                    details()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+            }
+        }
+        .background {
+            if console == nil {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Color(palette.settingsCellBackground ?? palette.gameLibraryBackground))
+                    .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.primary.opacity(0.12)))
+            }
+        }
+        .consoleWidget(.row)
+    }
+}
 
 struct CoreSection: View {
     let core: PVCore
     let systems: [PVSystem]
-    @ObservedObject private var themeManager = ThemeManager.shared
-    @State private var isExpanded = false
-    @State private var isHovered = false
 
     var body: some View {
-        Section {
+        CatalogEntry {
+            if core.isLibretroCore {
+                LibretroCoreBadge(size: 26)
+            } else {
+                Image(systemName: "cpu").font(.title2)
+            }
+        } summary: {
+            Text(core.displayName).font(.headline)
+            Text(systems.count == 1 ? "1 system" : "\(systems.count) systems")
+                .font(.subheadline).opacity(0.8)
+            if core.disabled {
+                Label("Disabled", systemImage: "nosign").font(.caption.bold())
+            }
+        } details: {
+            if !core.projectVersion.isEmpty {
+                Text("Version \(core.projectVersion)").font(.subheadline.monospacedDigit())
+            }
             #if os(tvOS)
-            // Wrap entire content in a focusable button for tvOS to enable scrolling
-            Button(action: {}) {
-                coreContent
+            if !core.projectURL.isEmpty {
+                Label(core.projectURL, systemImage: "link").font(.footnote)
             }
-            .retroFocusButtonStyle(showBorder: false)
             #else
-            coreContent
-            #endif
-        }
-        .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-    }
-
-    private var coreContent: some View {
-            VStack(alignment: .leading, spacing: 16) {
-                // Header with retrowave styling
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 8) {
-                            if core.isLibretroCore {
-                                LibretroCoreBadge(size: 18)
-                                    .foregroundColor(.retroPink)
-                            }
-                            Text(core.projectName)
-                                .font(.system(size: 18, weight: .bold))
-                                .foregroundStyle(
-                                    LinearGradient(
-                                        gradient: Gradient(colors: [.retroPink, .retroPurple]),
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                        }
-
-                        if !core.projectVersion.isEmpty {
-                            Text("v\(core.projectVersion)")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundColor(.retroBlue)
-                        }
-                    }
-
-                    Spacer()
-
-                    if core.isDeprecated {
-                        Text("DEPRECATED")
-                            .font(.system(size: 12, weight: .bold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(Color.retroBlack.opacity(0.6))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 4)
-                                            .strokeBorder(Color.orange, lineWidth: 1)
-                                    )
-                            )
-                            .foregroundColor(.orange)
-                    }
-
-                    if core.disabled {
-                        Text("DISABLED")
-                            .font(.system(size: 12, weight: .bold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(Color.retroBlack.opacity(0.6))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 4)
-                                            .strokeBorder(Color.red, lineWidth: 1)
-                                    )
-                            )
-                            .foregroundColor(.red)
-                    }
-                }
-
-                // Project URL with retrowave styling
-                if !core.projectURL.isEmpty {
-                    #if os(tvOS)
-                    // On tvOS, show the URL as text since Links don't work well
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "link")
-                                .foregroundStyle(
-                                    LinearGradient(
-                                        gradient: Gradient(colors: [.retroBlue, .retroPurple]),
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-
-                            Text("Project Website")
-                                .foregroundColor(.retroText)
-                                .font(.system(size: 14, weight: .medium))
-                        }
-
-                        Text(core.projectURL)
-                            .font(.system(size: 12, design: .monospaced))
-                            .foregroundColor(.retroBlue.opacity(0.8))
-                            .lineLimit(2)
-                            .padding(.leading, 28)
-                    }
-                    .padding(.vertical, 6)
-                    .padding(.horizontal, 12)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(Color.retroBlack.opacity(0.4))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .strokeBorder(
-                                        LinearGradient(
-                                            gradient: Gradient(colors: [.retroBlue, .retroPurple]),
-                                            startPoint: .leading,
-                                            endPoint: .trailing
-                                        ),
-                                        lineWidth: 1
-                                    )
-                            )
-                    )
-                    #else
-                    Link(destination: URL(string: core.projectURL)!) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "link")
-                                .foregroundStyle(
-                                    LinearGradient(
-                                        gradient: Gradient(colors: [.retroBlue, .retroPurple]),
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-
-                            Text("Project Website")
-                                .foregroundColor(.retroText)
-                                .font(.system(size: 14, weight: .medium))
-                        }
-                        .padding(.vertical, 6)
-                        .padding(.horizontal, 12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(Color.retroBlack.opacity(0.4))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 6)
-                                        .strokeBorder(
-                                            LinearGradient(
-                                                gradient: Gradient(colors: [.retroBlue, .retroPurple]),
-                                                startPoint: .leading,
-                                                endPoint: .trailing
-                                            ),
-                                            lineWidth: 1
-                                        )
-                                )
-                        )
-                    }
-                    #endif
-                }
-
-                // Systems with retrowave styling
-                if !systems.isEmpty {
-                    #if !os(tvOS)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Button(action: { withAnimation { isExpanded.toggle() } }) {
-                            HStack {
-                                Text("Supported Systems (\(systems.count))")
-                                    .font(.system(size: 15, weight: .medium))
-                                    .foregroundColor(.retroText)
-
-                                Spacer()
-
-                                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                                    .foregroundStyle(
-                                        LinearGradient(
-                                            gradient: Gradient(colors: [.retroBlue, .retroPink]),
-                                            startPoint: .top,
-                                            endPoint: .bottom
-                                        )
-                                    )
-                                    .font(.system(size: 12))
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                        }
-                        .padding(.vertical, 8)
-                        .padding(.horizontal, 12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(Color.retroBlack.opacity(0.4))
-                        )
-                        .controllerButtonStyle(PlainButtonStyle())
-
-                        if isExpanded {
-                            VStack(alignment: .leading, spacing: 6) {
-                                ForEach(systems.sorted(by: { $0.name < $1.name }), id: \.self) { system in
-                                    HStack(spacing: 8) {
-                                        Circle()
-                                            .fill(Color.retroPink.opacity(0.7))
-                                            .frame(width: 6, height: 6)
-
-                                        Text(system.name)
-                                            .font(.system(size: 14))
-                                            .foregroundColor(.retroText.opacity(0.9))
-                                    }
-                                    .padding(.leading, 12)
-                                    .padding(.vertical, 4)
-                                }
-                            }
-                            .padding(.vertical, 8)
-                            .padding(.horizontal, 4)
-                            .background(Color.retroBlack.opacity(0.2))
-                            .cornerRadius(6)
-                            .transition(.opacity)
-                        }
-                    }
-                    #else
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Supported Systems")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundColor(.retroText)
-                            .padding(.bottom, 4)
-
-                        ForEach(systems.sorted(by: { $0.name < $1.name }), id: \.self) { system in
-                            HStack(spacing: 8) {
-                                Circle()
-                                    .fill(Color.retroPink.opacity(0.7))
-                                    .frame(width: 6, height: 6)
-
-                                Text(system.name)
-                                    .font(.system(size: 14))
-                                    .foregroundColor(.retroText.opacity(0.9))
-                            }
-                            .padding(.leading, 12)
-                            .padding(.vertical, 2)
-                        }
-                    }
-                    .padding(.vertical, 8)
-                    .padding(.horizontal, 4)
-                    .background(Color.retroBlack.opacity(0.2))
-                    .cornerRadius(6)
-                    #endif
+            if let url = URL(string: core.projectURL), let scheme = url.scheme?.lowercased(),
+               ["https", "http"].contains(scheme), url.host != nil {
+                Link(destination: url) {
+                    Label("Project website", systemImage: "arrow.up.right.square")
+                        .frame(minHeight: 44).consoleToolLabel()
                 }
             }
-            .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color.retroBlack.opacity(0.3))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .strokeBorder(
-                                LinearGradient(
-                                    gradient: Gradient(colors: core.disabled ?
-                                                     [.gray.opacity(0.3), .gray.opacity(0.5)] :
-                                                     [.retroPink.opacity(0.5), .retroBlue.opacity(0.5)]),
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 1
-                            )
-                    )
-            )
-            .shadow(color: core.disabled ? .black.opacity(0.1) : .retroPink.opacity(0.2), radius: 8, x: 0, y: 4)
+            #endif
+            Text("Supported systems").font(.subheadline.bold()).consoleSectionLabel()
+            if systems.isEmpty {
+                Text("No available systems").font(.footnote)
+            }
+            ForEach(systems.sorted { $0.name < $1.name }, id: \.identifier) { system in
+                HStack {
+                    CatalogSystemIcon(system: system).frame(width: 24, height: 24)
+                    Text(system.name)
+                }
+                .font(.callout)
+                #if os(tvOS)
+                .focusable()
+                #endif
+            }
+        }
+    }
+}
+
+struct CatalogSystemIcon: View {
+    let system: PVSystem
+
+    var body: some View {
+        Image(system.iconName, bundle: PVUIBase.BundleLoader.myBundle)
+            .renderingMode(.template)
+            .resizable()
+            .scaledToFit()
+            .accessibilityHidden(true)
     }
 }

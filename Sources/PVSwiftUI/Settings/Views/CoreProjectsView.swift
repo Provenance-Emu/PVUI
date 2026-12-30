@@ -6,75 +6,42 @@
 //
 
 import SwiftUI
-import PVThemes
-import PVLibrary
 import Defaults
+import RealmSwift
+import PVLibrary
 import PVSettings
 import PVUIBase
 
+/// Apply the same visibility rules to search, counts and expanded rows in both catalogs.
+struct EmulatorCatalogVisibility {
+    let isAppStore: Bool
+    let unsupportedCores: Bool
+
+    func includes(_ core: PVCore) -> Bool {
+        (!core.disabled || unsupportedCores) && !(isAppStore && core.appStoreDisabled)
+    }
+
+    func systems(for core: PVCore) -> [PVSystem] {
+        core.supportedSystems.filter { !(isAppStore && $0.appStoreDisabled) }
+    }
+}
+
 struct CoreProjectsView: View {
-    private let cores: [PVCore]
+    @ObservedResults(PVCore.self, sortDescriptor: RealmSwift.SortDescriptor(keyPath: "projectName")) private var cores
     @Default(.unsupportedCores) private var unsupportedCores
-    @ObservedObject private var themeManager = ThemeManager.shared
     @State private var searchText = ""
-    /// State to force view updates when unsupportedCores changes
-    @State private var viewUpdateTrigger = false
-    @Environment(\.dismiss) private var dismiss
-
-    init() {
-        let isAppStore = AppState.shared.isAppStore
-        let allCores = RomDatabase.sharedInstance.all(PVCore.self, sortedByKeyPath: #keyPath(PVCore.projectName)).toArray()
-
-        self.cores = allCores.filter { core in
-            // Keep core if:
-            // 1. It's not disabled, OR unsupportedCores is true
-            // 2. AND (It's not app store disabled, OR we're not in the app store) — always hard-hidden in App Store builds
-            (!core.disabled || Defaults[.unsupportedCores]) &&
-            (!core.appStoreDisabled || !isAppStore)
-        }
-    }
-
-    var filteredCores: [PVCore] {
-        if searchText.isEmpty {
-            return cores
-        }
-        return cores.filter { core in
-            core.projectName.localizedCaseInsensitiveContains(searchText) ||
-            core.supportedSystems.contains {
-                $0.name.localizedCaseInsensitiveContains(searchText)
-            }
-        }
-    }
 
     var body: some View {
-        ZStack {
-            #if os(tvOS)
-            RetroSettingsBackground()
-            #endif
-
-            List {
-                ForEach(filteredCores, id: \.self) { core in
-                    CoreSection(core: core, systems: Array(core.supportedSystems))
-                }
+        let visibility = EmulatorCatalogVisibility(isAppStore: AppState.shared.isAppStore, unsupportedCores: unsupportedCores)
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let results = cores.filter { core in
+            visibility.includes(core) && (query.isEmpty || core.projectName.localizedStandardContains(query) ||
+                visibility.systems(for: core).contains { $0.name.localizedStandardContains(query) })
+        }
+        EmulatorCatalog(title: "Emulator Cores", prompt: "Search cores or systems", searchText: $searchText, resultCount: results.count) {
+            ForEach(results, id: \.identifier) { core in
+                CoreSection(core: core, systems: visibility.systems(for: core))
             }
-            #if os(tvOS)
-            .listStyle(.plain)
-            .tvOSSettingsHorizontalPadding()
-            #endif
-            .searchable(text: $searchText, prompt: "Search cores or systems")
         }
-        .navigationTitle("Emulator Cores")
-        .tvOSNavigationSupport(title: "Emulator Cores")
-        #if os(tvOS)
-        .focusSection()
-        .onExitCommand { dismiss() }
-        #endif
-        .settingsSubpageTracking()
-        .onChange(of: unsupportedCores) { _ in
-            /// Force view to update by toggling state
-            viewUpdateTrigger.toggle()
-        }
-        /// Add id modifier that depends on both unsupportedCores and viewUpdateTrigger
-        .id("\(unsupportedCores)_\(viewUpdateTrigger)")
     }
 }
