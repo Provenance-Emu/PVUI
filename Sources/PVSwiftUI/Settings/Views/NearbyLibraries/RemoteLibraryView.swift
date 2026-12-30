@@ -321,6 +321,7 @@ private struct RemoteLibraryPage: View {
             Color.clear.frame(height: bottomClearance)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded() } action: { gridWidth = $0 }
+        .libraryPinch(width: gridWidth)
         .refreshable { model.load(keepCatalogue: true) }
     }
 }

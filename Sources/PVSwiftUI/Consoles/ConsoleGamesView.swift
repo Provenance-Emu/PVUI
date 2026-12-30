@@ -1085,6 +1085,7 @@ struct ConsoleGamesView: SwiftUI.View {
         // ROM drag & drop import — iOS/iPadOS/macCatalyst only (#3406)
 #if os(iOS)
         .romDropTarget()
+        .libraryPinch(width: gridWidth, enabled: viewModel.viewGamesAsGrid)
 #endif
     }
 
