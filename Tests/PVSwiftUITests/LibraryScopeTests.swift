@@ -27,18 +27,25 @@ final class LibraryScopeTests: XCTestCase {
         let id = try XCTUnwrap(LibraryCopyID(system: "A", hash: "abc"))
         let search = CombinedLibraryCopies(visible: [:], remote: [id], missing: [])
         XCTAssertTrue(search.showsRemote(id))
-        let imported = CombinedLibraryCopies(visible: [id: "game.bin"], remote: [id], missing: [])
+        let imported = CombinedLibraryCopies(visible: [id: ["game.bin"]], remote: [id], missing: [])
         XCTAssertTrue(imported.showsLocal(id))
         XCTAssertFalse(imported.showsRemote(id))
         XCTAssertTrue(imported.showsRemote(nil))
-        let evicted = CombinedLibraryCopies(visible: [id: "game.bin"], remote: [id], missing: [id])
+        let evicted = CombinedLibraryCopies(visible: [id: ["game.bin"]], remote: [id], missing: [id])
         XCTAssertFalse(evicted.showsLocal(id))
         XCTAssertTrue(evicted.showsRemote(id))
-        let noPath = CombinedLibraryCopies(visible: [id: ""], remote: [id], missing: [])
+        let noPath = CombinedLibraryCopies(visible: [id: [""]], remote: [id], missing: [])
         XCTAssertFalse(noPath.showsLocal(id))
         XCTAssertTrue(noPath.showsRemote(id))
-        let offline = CombinedLibraryCopies(visible: [id: "game.bin"], remote: [], missing: [id])
+        let offline = CombinedLibraryCopies(visible: [id: ["game.bin"]], remote: [], missing: [id])
         XCTAssertTrue(offline.showsLocal(id))
+    }
+
+    func testMissingTrackKeepsTheServerDownloadAvailable() {
+        let files = ["disc.cue", "track1.bin", "track2.bin"]
+        XCTAssertTrue(CombinedLibraryCopies.isIncomplete(files) { $0 != "track2.bin" })
+        XCTAssertFalse(CombinedLibraryCopies.isIncomplete(files) { _ in true })
+        XCTAssertTrue(CombinedLibraryCopies.isIncomplete([""]) { _ in true })
     }
 
     func testEvictedServerGameCanDownloadAgainWithoutInterruptingActiveCopies() {

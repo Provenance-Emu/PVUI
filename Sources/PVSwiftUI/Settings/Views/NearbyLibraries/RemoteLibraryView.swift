@@ -42,7 +42,7 @@ struct RemoteLibraryView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     private struct FileCheck: Equatable {
-        let paths: [LibraryCopyID: String]
+        let paths: [LibraryCopyID: [String]]
         let transfer: String?
         let phase: ScenePhase
     }
@@ -58,11 +58,12 @@ struct RemoteLibraryView: View {
             group.addTask(priority: .utility) { [paths = request.paths] in
                 var result = Set<LibraryCopyID>()
                 let resolver = FileLocationResolver.shared
-                for (id, path) in paths {
+                for (id, files) in paths {
                     if Task.isCancelled { break }
-                    if path.isEmpty || !FileManager.default.fileExists(atPath: resolver.bestURL(for: path).path) {
-                        result.insert(id)
+                    let incomplete = CombinedLibraryCopies.isIncomplete(files) { path in
+                        FileManager.default.fileExists(atPath: resolver.bestURL(for: path).path)
                     }
+                    if incomplete { result.insert(id) }
                 }
                 return result
             }
@@ -74,6 +75,23 @@ struct RemoteLibraryView: View {
     @Environment(\.libraryBottomSafeAreaInset) private var bottomSafeAreaInset
     @ObservedObject private var themeManager = ThemeManager.shared
     @State private var showingConnection = false
+    @State private var offlineSearch: String?
+
+    // Server searches restart the catalogue request. Keep typing local while
+    // the existing connection or pairing attempt is in progress.
+    private var searchText: Binding<String> {
+        Binding {
+            offlineSearch ?? model.searchText
+        } set: { query in
+            if model.phase == .loaded {
+                offlineSearch = nil
+                model.searchText = query
+            } else {
+                offlineSearch = query
+            }
+        }
+    }
+
     @State private var selectedTab = Self.allTab
     private var selectorMetrics = SystemSelectorMetrics()
     @State private var tabs: [RemoteSystemTab] = []
@@ -96,8 +114,11 @@ struct RemoteLibraryView: View {
             }
         }
         .onAppear { model.appear() }
-        .onChange(of: includesLocal ? model.searchText : nil, initial: true) { _, search in
+        .onChange(of: includesLocal ? searchText.wrappedValue : nil, initial: true) { _, search in
             localGames.observe(search: search)
+        }
+        .onChange(of: includesLocal) { _, combined in
+            if !combined { offlineSearch = nil }
         }
         .onDisappear {
             localGames.observe(search: nil)
@@ -114,7 +135,12 @@ struct RemoteLibraryView: View {
             }
         }
         .onChange(of: model.phase) { _, phase in
-            if phase == .loaded { showingConnection = false }
+            guard phase == .loaded else { return }
+            showingConnection = false
+            if let query = offlineSearch {
+                offlineSearch = nil
+                model.searchText = query
+            }
         }
         .alert(
             downloadSelection?.title ?? "Play Game",
@@ -202,10 +228,10 @@ struct RemoteLibraryView: View {
                 }
                 .accessibilityHint("Open server connection details")
             }
-            if isServer && (model.phase == .loaded || !model.searchText.isEmpty) {
+            if isServer {
                 TextField(
                     "Search games",
-                    text: Binding(get: { model.searchText }, set: { model.searchText = $0 })
+                    text: searchText
                 )
                 .textFieldStyle(.roundedBorder)
                 .autocorrectionDisabled()
@@ -274,7 +300,7 @@ struct RemoteLibraryView: View {
 
     private var emptyText: String {
         if includesLocal && model.phase != .loaded {
-            return model.searchText.isEmpty ? "No local games." : "No local games match your search."
+            return searchText.wrappedValue.isEmpty ? "No local games." : "No local games match your search."
         }
         if model.isLoadingRest { return "Loading games…" }
         return model.searchText.isEmpty

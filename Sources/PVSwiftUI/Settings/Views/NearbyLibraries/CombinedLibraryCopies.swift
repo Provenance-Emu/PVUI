@@ -13,13 +13,18 @@ struct LibraryCopyID: Hashable, Sendable {
 /// Only the local records in the current search can replace a server result.
 /// Keep the server's download action when a matching local record has no file.
 struct CombinedLibraryCopies {
-    let matches: [LibraryCopyID: String]
+    let matches: [LibraryCopyID: [String]]
     let missing: Set<LibraryCopyID>
 
-    init(visible: [LibraryCopyID: String], remote: Set<LibraryCopyID>, missing: Set<LibraryCopyID>) {
+    init(visible: [LibraryCopyID: [String]], remote: Set<LibraryCopyID>, missing: Set<LibraryCopyID>) {
         let matches = visible.filter { remote.contains($0.key) }
         self.matches = matches
-        self.missing = missing.intersection(matches.keys).union(matches.compactMap { $0.value.isEmpty ? $0.key : nil })
+        self.missing = missing.intersection(matches.keys).union(matches.compactMap { $0.value.first?.isEmpty == false ? nil : $0.key })
+    }
+
+    /// Disc descriptors require every recorded track to be present.
+    static func isIncomplete(_ paths: [String], exists: (String) -> Bool) -> Bool {
+        paths.isEmpty || paths.contains { $0.isEmpty || !exists($0) }
     }
 
     func showsLocal(_ key: LibraryCopyID?) -> Bool {

@@ -12,15 +12,16 @@ final class CombinedLibraryGames: ObservableObject {
     struct Snapshot: @unchecked Sendable {
         let games: [PVGame]
         let bySystem: [String: [PVGame]]
-        let paths: [LibraryCopyID: String]
+        let paths: [LibraryCopyID: [String]]
 
         init(frozenGames: [PVGame] = []) {
             games = frozenGames
             bySystem = Dictionary(grouping: frozenGames, by: \.systemIdentifier)
-            var paths: [LibraryCopyID: String] = [:]
+            var paths: [LibraryCopyID: [String]] = [:]
             for game in frozenGames {
                 if let id = LibraryCopyID(system: game.systemIdentifier, hash: game.md5Hash) {
-                    paths[id] = game.file?.partialPath ?? ""
+                    let related = game.relatedFiles.map { $0.partialPath }.filter { !$0.isEmpty }
+                    paths[id] = [game.file?.partialPath ?? ""] + Array(related)
                 }
             }
             self.paths = paths
@@ -45,7 +46,7 @@ final class CombinedLibraryGames: ObservableObject {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         if !query.isEmpty { games = games.filter("title CONTAINS[c] %@", query) }
         let request = generation
-        let fields = Array(Set(GameCellModel.observedKeyPaths + ["file.partialPath", "isHiddenPatchVariant"]))
+        let fields = Array(Set(GameCellModel.observedKeyPaths + ["file.partialPath", "relatedFiles.partialPath", "isHiddenPatchVariant"]))
         token = games.sorted(byKeyPath: "title", ascending: true).observe(keyPaths: fields, on: queue) { @Sendable [weak self] change in
             let next: Snapshot
             switch change {
