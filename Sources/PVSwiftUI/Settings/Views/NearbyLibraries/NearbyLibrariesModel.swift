@@ -898,28 +898,18 @@ final class NearbyPeerLibraryModel {
                         GameImporter.shared.startProcessing()
                         try await NearbyImportCompletion(item: queued).wait()
                     }
-                    guard let realm = try? await Realm(configuration: RealmConfiguration.realmConfig) else {
-                        throw LibrarySharingError.itemUnavailable
-                    }
-                    // The importer reports the row's UUID, while Realm's primary key is the ROM identity MD5.
-                    let imported = queued.gameDatabaseID.flatMap { realm.objects(PVGame.self).filter("id == %@", $0).first }
-                    let game: PVGame?
-                    if let imported {
-                        game = imported
-                    } else if let md5 = await queued.gameMD5Async() {
-                        game = realm.object(ofType: PVGame.self, forPrimaryKey: md5.uppercased())
-                    } else {
-                        game = nil
-                    }
-                    guard let game, game.systemIdentifier == system.rawValue else {
-                        throw LibrarySharingError.itemUnavailable
-                    }
+                    // Resolve the identity before opening Realm. Reused rows may have no new
+                    // UUID, and a cached Realm may predate the importer's background commit.
+                    let identity = await queued.gameMD5Async()?.uppercased()
                     try Task.checkCancellation()
+                    let game = try Self.committedServerGame(
+                        rowID: queued.gameDatabaseID, identity: identity, system: system, stagingFolder: pulled.folder
+                    )
                     self?.importedGameIDs[item.id] = game.md5Hash
                     if let self { UserDefaults.standard.set(self.importedGameIDs, forKey: "LibrarySharing.games." + self.peer.id) }
                     staging.markHandedOff(pulled.folder)
                     self?.copies[item.id] = .completed
-                    if playAfterImport { SceneCoordinator.shared.launchGame(game.freeze()) }
+                    if playAfterImport { SceneCoordinator.shared.launchGame(game) }
                     self?.copyTasks[item.id] = nil
                     self?.copyGenerations[item.id] = nil
                     return
@@ -951,6 +941,24 @@ final class NearbyPeerLibraryModel {
             self?.copyTasks[item.id] = nil
             self?.copyGenerations[item.id] = nil
         }
+    }
+
+    /// Only hand off staging and launch after the persisted game resolves outside the transfer folder.
+    private static func committedServerGame(rowID: String?, identity: String?, system: SystemIdentifier, stagingFolder: URL) throws -> PVGame {
+        let realm = try Realm(configuration: RealmConfiguration.realmConfig)
+        realm.refresh()
+        let imported = rowID.flatMap { realm.objects(PVGame.self).filter("id == %@", $0).first }
+        guard let game = imported ?? identity.flatMap({ realm.object(ofType: PVGame.self, forPrimaryKey: $0) }),
+              game.systemIdentifier == system.rawValue else {
+            throw LibrarySharingError.itemUnavailable
+        }
+        let snapshot = game.freeze()
+        // Use the same local-first resolution as the emulator before falling back to the legacy URL.
+        let resolved = snapshot.file.flatMap { file in
+            file.partialPath.isEmpty ? nil : FileLocationResolver.shared.resolve(file.partialPath).url
+        }
+        try ServerImportFile.verify(resolved ?? snapshot.file?.url, outside: stagingFolder)
+        return snapshot
     }
 
     /// Stops a copy. Its partial files stay, so copying again resumes.
