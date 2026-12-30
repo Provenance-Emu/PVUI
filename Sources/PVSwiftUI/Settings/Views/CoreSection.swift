@@ -20,6 +20,9 @@ struct EmulatorCatalog<Rows: View>: View {
     @ViewBuilder let rows: () -> Rows
     @ObservedObject private var manager = ThemeManager.shared
     @Environment(\.appConsoleStyle) private var console
+    #if os(iOS)
+    @FocusState private var searchFocused: Bool
+    #endif
 
     var body: some View {
         let palette = manager.currentPalette
@@ -88,6 +91,12 @@ struct EmulatorCatalog<Rows: View>: View {
         return TextField(prompt, text: $searchText, prompt: Text(prompt).foregroundColor(ink.opacity(0.78)))
             .autocorrectionDisabled()
             .accessibilityLabel(prompt)
+            #if os(iOS)
+            .focused($searchFocused)
+            .frame(minHeight: 44)
+            .contentShape([.interaction, .accessibility], Rectangle())
+            .simultaneousGesture(TapGesture().onEnded { searchFocused = true })
+            #endif
     }
 }
 
