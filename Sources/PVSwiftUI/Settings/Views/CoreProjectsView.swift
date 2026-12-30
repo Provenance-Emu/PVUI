@@ -34,7 +34,7 @@ struct CoreProjectsView: View {
     var body: some View {
         let visibility = EmulatorCatalogVisibility(isAppStore: AppState.shared.isAppStore, unsupportedCores: unsupportedCores)
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let results = cores.filter { core in
+        let results: [PVCore] = cores.filter { core in
             visibility.includes(core) && (query.isEmpty || core.projectName.localizedStandardContains(query) ||
                 visibility.systems(for: core).contains { $0.name.localizedStandardContains(query) })
         }
