@@ -150,18 +150,50 @@ public enum CrossAppEntitlementPublisher {
     /// Latest verified seller snapshot, independent of FreemiumKit UI refresh timing.
     public private(set) static var directlyOwnsPlus = false
 
+    @MainActor private static var revision = 0
+
     @MainActor
     public static func refresh() async {
-        CloudSyncUpsellView.reconcileFreeSyncScope()
-        let environment: AppStore.Environment?
-        if case let .verified(transaction)? = try? await AppTransaction.shared {
-            environment = transaction.environment
-        } else {
-            environment = nil
+        _ = await refreshVerifiedState()
+    }
+
+    /// Only called from a user-initiated restore. A failed sync is not a negative ownership result.
+    @MainActor
+    public static func restorePlus() async -> String {
+        let unavailable = "Couldn’t verify Plus right now. Try Restore Purchases again later."
+        do {
+            try await AppStore.sync()
+            guard let environment = await refreshVerifiedState() else { return unavailable }
+            if PlusEntitlement.isUnlocked {
+                return "Provenance Plus is active."
+            }
+            return emptyRestoreMessage(sandbox: environment == .sandbox)
+        } catch {
+            return unavailable
         }
-        let entitlement = await currentPlusEntitlement(environment: environment)
-        let publishAccount = environment == .sandbox ? account + ".sandbox" : account
-        if environment == .production || environment == .sandbox {
+    }
+
+    static func emptyRestoreMessage(sandbox: Bool) -> String {
+        sandbox
+            ? "No active test purchase found. TestFlight uses a sandbox. For a real purchase, open the App Store version of the app you bought Plus in and restore there."
+            : "No active Plus purchase found here. Check your Apple Account for Media & Purchases. If you bought Plus in another app, restore there on this device, then reopen Provenance."
+    }
+
+    @MainActor
+    private static func refreshVerifiedState() async -> AppStore.Environment? {
+        revision += 1
+        let request = revision
+        guard case let .verified(app)? = try? await AppTransaction.shared else { return nil }
+        let environment = app.environment
+        let entitlement: (period: String, expiresAt: Date?)?
+        do {
+            entitlement = try await currentPlusEntitlement(environment: environment)
+        } catch {
+            return nil
+        }
+        guard request == revision, !Task.isCancelled else { return nil }
+        if let suffix = CrossAppEntitlementReader.accountSuffix(for: environment) {
+            let publishAccount = account + suffix
             if let entitlement {
                 let mirror = Mirror(period: entitlement.period, status: "active", expiresAt: entitlement.expiresAt)
                 let encoder = JSONEncoder()
@@ -179,6 +211,7 @@ public enum CrossAppEntitlementPublisher {
             directlyOwned: entitlement != nil, environment: environment
         )
         CloudSyncUpsellView.reconcileFreeSyncScope()
+        return environment
     }
 
     // MARK: - v1 mirror payload
@@ -195,14 +228,15 @@ public enum CrossAppEntitlementPublisher {
 
     /// Only verified, unrevoked matching transactions may be published. A
     /// debug/promo tier or a sibling mirror is not an independent purchase.
-    private static func currentPlusEntitlement(environment: AppStore.Environment?) async -> (period: String, expiresAt: Date?)? {
+    private static func currentPlusEntitlement(environment: AppStore.Environment) async throws -> (period: String, expiresAt: Date?)? {
         var best: (period: String, expiresAt: Date?)?
         for await result in StoreKit.Transaction.currentEntitlements {
-            guard case .verified(let transaction) = result,
-                  transaction.revocationDate == nil,
-                  environment == nil || transaction.environment == environment,
-                  transaction.productID.hasPrefix(plusProductIDPrefix),
-                  let period = period(forProductID: transaction.productID) else { continue }
+            // Unverified IDs may only make a scan inconclusive, never grant access.
+            guard let period = period(forProductID: result.unsafePayloadValue.productID) else { continue }
+            guard case .verified(let transaction) = result, transaction.environment == environment else {
+                throw StoreKitError.unknown
+            }
+            guard transaction.revocationDate == nil, !transaction.isUpgraded else { continue }
             if period == "lifetime", transaction.expirationDate == nil { return (period, nil) }
             guard let expiry = transaction.expirationDate, expiry.addingTimeInterval(CrossAppEntitlementReader.renewalGrace) > Date() else { continue }
             if best == nil || expiry > (best?.expiresAt ?? .distantPast) { best = (period, expiry) }
@@ -213,7 +247,7 @@ public enum CrossAppEntitlementPublisher {
     /// Derive the subscription period from the product identifier, e.g.
     /// `provenance.plus.monthly1`, `provenance.plus.annually.lite1`,
     /// `provenance.plus.lifetime1`.
-    private static func period(forProductID id: String) -> String? {
+    static func period(forProductID id: String) -> String? {
         switch id {
         case "provenance.plus.lifetime1": return "lifetime"
         case "provenance.plus.monthly1", "provenance.plus.monthly.lite1": return "monthly"
@@ -287,9 +321,16 @@ public enum CrossAppEntitlementReader {
         }
     }
 
-    /// Is there a currently-granting `ifly.pro` mirror in the shared keychain?
+    static func accountSuffix(for environment: AppStore.Environment?) -> String? {
+        if environment == .production { return "" }
+        if environment == .sandbox { return ".sandbox" }
+        return nil
+    }
+
+    @MainActor
     public static var iFlyProActive: Bool {
-        grantsPlus(rawValue: SharedEntitlementKeychain.read(account: iFlyProAccount), now: Date())
+        guard let suffix = accountSuffix(for: storeEnvironment) else { return false }
+        return grantsPlus(rawValue: SharedEntitlementKeychain.read(account: iFlyProAccount + suffix), now: Date())
     }
 
     /// Unlock Provenance Plus if an active sibling mirror grants it.
@@ -309,12 +350,11 @@ public enum CrossAppEntitlementReader {
         directlyOwned: Bool = false, environment: AppStore.Environment? = nil
     ) {
         #if canImport(FreemiumKit)
-        if let environment { storeEnvironment = environment }
-        let iCubeAccount = storeEnvironment == .sandbox ? "icube.plus.sandbox" : "icube.plus"
-        let recognizedEnvironment = storeEnvironment == .production || storeEnvironment == .sandbox
-        let active = iFlyProActive || (recognizedEnvironment && grantsPlus(
-            rawValue: SharedEntitlementKeychain.read(account: iCubeAccount), now: Date()
-        ))
+        guard let suffix = accountSuffix(for: environment) else { return }
+        storeEnvironment = environment
+        let active = iFlyProActive || grantsPlus(
+            rawValue: SharedEntitlementKeychain.read(account: "icube.plus" + suffix), now: Date()
+        )
         if didGrantPlusFromSibling {
             // Both interpretations of override(nil) are safe after a completed
             // direct StoreKit snapshot: restore a real purchase explicitly.
@@ -356,7 +396,7 @@ public enum PlusEntitlement {
     /// they punish real subscribers.
     public static var isSettled: Bool {
         #if canImport(FreemiumKit)
-        return CrossAppEntitlementPublisher.storeKitSettled || FreemiumKit.shared.purchasesLoaded || isUnlocked
+        return CrossAppEntitlementPublisher.storeKitSettled || isUnlocked
         #else
         return true
         #endif

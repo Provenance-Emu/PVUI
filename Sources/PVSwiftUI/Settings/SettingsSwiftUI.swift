@@ -3167,7 +3167,28 @@ struct PlusStatusBanner: View {
         )
     }
 
+    @State private var restoring = false
+    @State private var restoreMessage: String?
+
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            membershipBanner
+            Button("Restore Purchases") {
+                restoring = true
+                restoreMessage = nil
+                Task { @MainActor in
+                    restoreMessage = await CrossAppEntitlementPublisher.restorePlus()
+                    restoring = false
+                }
+            }
+            .disabled(restoring)
+            Text(restoreMessage ?? "Bought Plus in another app? Update and open that app on this device. If needed, restore there, then reopen Provenance.")
+                .font(.footnote)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var membershipBanner: some View {
         PaidFeatureView {
             // Subscriber view
             HStack(spacing: 12) {

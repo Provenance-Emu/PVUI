@@ -8,12 +8,32 @@
 //  FreemiumKit, and no StoreKit are involved.
 //
 
+import StoreKit
 import Testing
 import Foundation
 @testable import PVUIBase
 
 @Suite("Cross-App Entitlement Reader")
 struct CrossAppEntitlementReaderTests {
+
+    @Test func testFlightRestoreGuidance() {
+        #expect(CrossAppEntitlementPublisher.emptyRestoreMessage(sandbox: true).contains("TestFlight"))
+        #expect(!CrossAppEntitlementPublisher.emptyRestoreMessage(sandbox: false).contains("TestFlight"))
+    }
+
+    @Test func verifiedStoreSelectsExactlyOneNamespace() {
+        #expect(CrossAppEntitlementReader.accountSuffix(for: nil) == nil)
+        #expect(CrossAppEntitlementReader.accountSuffix(for: .xcode) == nil)
+        #expect(CrossAppEntitlementReader.accountSuffix(for: .production) == "")
+        #expect(CrossAppEntitlementReader.accountSuffix(for: .sandbox) == ".sandbox")
+    }
+
+    @Test func existingAppStoreProductsRemainRecognized() {
+        #expect(CrossAppEntitlementPublisher.period(forProductID: "provenance.plus.monthly1") == "monthly")
+        #expect(CrossAppEntitlementPublisher.period(forProductID: "provenance.plus.annually1") == "yearly")
+        #expect(CrossAppEntitlementPublisher.period(forProductID: "provenance.plus.lifetime1") == "lifetime")
+        #expect(CrossAppEntitlementPublisher.period(forProductID: "donation.5.1") == nil)
+    }
 
     /// Fixed clock so the grace-window boundaries are deterministic.
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
