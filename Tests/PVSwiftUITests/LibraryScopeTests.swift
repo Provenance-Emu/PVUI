@@ -41,6 +41,16 @@ final class LibraryScopeTests: XCTestCase {
         XCTAssertTrue(offline.showsLocal(id))
     }
 
+    func testEvictedServerGameCanDownloadAgainWithoutInterruptingActiveCopies() {
+        func action(_ state: NearbyCopyState?) -> NearbyItemAction {
+            NearbyItemAction(copyState: state, inLibrary: true, missingFile: true, canPlay: true, isContentServer: true)
+        }
+        XCTAssertEqual(action(nil), .downloadAndPlay)
+        XCTAssertEqual(action(.completed), .downloadAndPlay)
+        XCTAssertEqual(action(.downloading(0.5)), .stop)
+        XCTAssertEqual(action(.importing), .importing)
+    }
+
     func testCombinedBelongsToTheSelectedServer() {
         XCTAssertEqual(LibraryScope.current(server: "", combinedServer: ""), .local)
         XCTAssertEqual(LibraryScope.current(server: "", combinedServer: "A"), .local)

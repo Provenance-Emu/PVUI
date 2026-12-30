@@ -41,7 +41,7 @@ public struct PVLibraryRootView: View {
     @State private var showingContentServers = false
     @State private var contentLibraries = NearbyLibrariesModel()
     #if os(iOS)
-    @SceneStorage("LibrarySharing.combinedServer") private var combinedServer = ""
+    @AppStorage("LibrarySharing.combinedServer") private var combinedServer = ""
 
     @State private var pendingScope: LibraryScope = .remote
 

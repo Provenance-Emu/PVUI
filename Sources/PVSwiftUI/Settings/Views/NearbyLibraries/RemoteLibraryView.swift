@@ -96,7 +96,9 @@ struct RemoteLibraryView: View {
             } else {
                 // Keep the Nearby screen's existing sign-in, pairing and recovery flow.
                 NearbyPeerLibraryView(model: model, managesLifetime: false)
-                    .safeAreaInset(edge: .bottom) { sourceMenu }
+                    .safeAreaInset(edge: .bottom) {
+                        sourceMenu?.padding(.bottom, LibraryLayout.systemSelectorBottomGap + bottomSafeAreaInset)
+                    }
             }
         }
         .onAppear { model.appear() }
