@@ -10,7 +10,7 @@ let useWorkspaceLibrary = FileManager.default.fileExists(atPath: libraryManifest
 let libraryIdentity = useWorkspaceLibrary ? "PVLibrary" : "PVLibraryKit"
 let libraryDependency: Package.Dependency = useWorkspaceLibrary
     ? .package(path: "../PVLibrary")
-    : .package(url: "https://github.com/Provenance-Emu/PVLibraryKit.git", revision: "35d89ed2e25dd10a02eb13496252b351d5d3a9d7")
+    : .package(url: "https://github.com/Provenance-Emu/PVLibraryKit.git", revision: "859755685d27c3286b709aed169de89a3a787bc6")
 
 let USE_DISPLAY_LINK = false
 
@@ -39,7 +39,7 @@ let package = Package(
         .package(url: "https://github.com/Provenance-Emu/PVFeatureFlags.git", exact: "1.0.0"),
         .package(url: "https://github.com/Provenance-Emu/PVNetplay.git", exact: "1.0.0"),
         .package(url: "https://github.com/Provenance-Emu/PVLibraryServices.git", revision: "c475f2432be8f57259425d728ee6b270f456685d"),
-        .package(url: "https://github.com/Provenance-Emu/PVRemoteLibrary.git", exact: "0.3.6"),
+        .package(url: "https://github.com/Provenance-Emu/PVRemoteLibrary.git", exact: "0.3.7"),
         .package(url: "https://github.com/Provenance-Emu/emulator-content-server.git", exact: "0.1.16"),
         .package(url: "https://github.com/Provenance-Emu/PVHelp.git", from: "1.0.3"),
         .package(url: "https://github.com/Provenance-Emu/PVCoreDiscovery.git", revision: "2cd9217974299836e35ea26c720a1733651d6067"),
