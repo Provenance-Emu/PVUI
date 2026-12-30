@@ -256,7 +256,7 @@ extension PVEmulatorViewController {
             }
         }
         let disabled: Set<BezelEffect> = bezel?.image == nil ? disabledBezelEffects : []
-        let bypass = bezel != nil && bezel?.presetID == nil && disabled.contains(.screenEffects)
+        let bypass = bezel != nil && disabled.contains(.screenEffects)
         output.filter.update(bypass ? nil : resolved?.applyingBezelSwitches(bezel == nil ? [] : disabled), smoothing: smoothing)
         let flatGlass = bypass || (resolved.map { TVBezelShader.bendsPictureItself($0.entry) } ?? false)
         output.showBezel(bezel, lightsRoom: bezelLightsRoom, flatGlass: flatGlass, pictureAspect: metalVC.bezelPictureAspect,

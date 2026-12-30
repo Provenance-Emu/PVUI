@@ -65,7 +65,7 @@ final class GameExternalOutputView: UIView {
     var processingStatus: BezelProcessingStatus {
         var supported: Set<BezelEffect> = []
         var active: Set<BezelEffect> = []
-        if let request = bezelRequest, request.bezel.presetID == nil, request.bezel.image == nil {
+        if let request = bezelRequest, request.bezel.image == nil {
             supported.insert(.screenEffects)
             if let pictureShader, filter.isReady {
                 active.insert(.screenEffects)
@@ -78,7 +78,9 @@ final class GameExternalOutputView: UIView {
         if let scene = bezelScene, bezelProcessor.isReady {
             supported.insert(.reflections)
             if scene.values["bz_ref_str"] != 0 { active.insert(.reflections) }
-            if (scene.values[TVBezelShader.glassCurvatureName] ?? 0) > 0 { active.insert(.screenEffects) }
+            if scene.usesStandalonePictureEffects || (scene.values[TVBezelShader.glassCurvatureName] ?? 0) > 0 {
+                active.insert(.screenEffects)
+            }
         }
         let backend: BezelProcessingStatus.Renderer
         if supported.contains(.reflections) { backend = .metal }
@@ -221,7 +223,8 @@ final class GameExternalOutputView: UIView {
     ///
     /// - Parameters:
     ///   - lightsRoom: the picture lights the room (the costlier preset).
-    ///   - flatGlass: keep the glass flat, because the filter inside bends the picture itself.
+    ///   - flatGlass: flatten the glass for a curved picture filter or when effects are off.
+    ///     Standalone presets have no separate picture filter, so this requests just the frame.
     ///   - didChange: called once what is on screen has changed, so a paused game can be redrawn.
     func showBezel(_ bezel: TVBezel?, lightsRoom: Bool, flatGlass: Bool, pictureAspect: CGSize? = nil,
                    reflections: Bool = true, didChange: @escaping () -> Void) {
@@ -284,8 +287,8 @@ final class GameExternalOutputView: UIView {
         bezelLoadInFlight = true
         bezelLoad = Task { @MainActor [weak self] in
             let scene = await Task.detached(priority: .userInitiated) {
-                let rendered = TVBezelScene.make(bezel: bezel, lightsRoom: lit, flatGlass: flatGlass,
-                                  scenePixelWidth: sceneRect.width, key: baseKey, canvas: canvas, shape: shape)
+                let rendered = TVBezelScene.outputScene(bezel: bezel, lightsRoom: lit, flatGlass: flatGlass,
+                                                        scenePixelWidth: sceneRect.width, key: baseKey, canvas: canvas, shape: shape)
                 return rendered?.applying(disabledEffects: reflections ? [] : [.reflections])
             }.value
             guard !Task.isCancelled, let self, self.bezelKey == key else { return }

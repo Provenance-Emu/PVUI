@@ -24,8 +24,33 @@ struct GameExternalOutputViewTests {
         let tv = try #require(TVBezelCatalog.bezel(id: "studio-monitor"))
         view.showBezel(tv, lightsRoom: false, flatGlass: true, reflections: false) {}
         #expect(view.processingStatus.supported.contains(.screenEffects))
+        let preset = TVBezel(presetID: TVBezelShader.ambientID, name: "uBorder Ambient")
+        view.showBezel(preset, lightsRoom: false, flatGlass: true) {}
+        #expect(view.processingStatus.supported.contains(.screenEffects))
         view.showBezel(nil, lightsRoom: false, flatGlass: true) {}
         #expect(view.processingStatus.supported.isEmpty)
+    }
+
+    @Test("Turning off uBorder picture passes keeps the frame and independent reflections")
+    func standaloneEffects() throws {
+        let bezel = TVBezel(presetID: TVBezelShader.ambientID, name: "uBorder Ambient")
+        func scene(flat: Bool) -> TVBezelScene? {
+            let key = TVBezelScene.key(bezel: bezel, lightsRoom: false, flatGlass: flat, scenePixelWidth: 1920)
+            return TVBezelScene.outputScene(bezel: bezel, lightsRoom: false, flatGlass: flat, scenePixelWidth: 1920,
+                                            key: key, canvas: TVBezelArtwork.canvas, shape: .standard, hasPreset: { _ in true })
+        }
+        let full = try #require(scene(flat: false))
+        let frame = try #require(scene(flat: true))
+        #expect(full.presetID == TVBezelShader.ambientID)
+        #expect(full.usesStandalonePictureEffects)
+        #expect(!frame.usesStandalonePictureEffects)
+        #expect(frame.key != full.key)
+        #expect(frame.presetID == TVBezelShader.bezelOnlyID)
+        #expect(frame.screenInput == .unfiltered)
+        #expect(frame.tubeRect == full.tubeRect)
+        #expect(frame.values["bz_ref_str"] == full.values["bz_ref_str"])
+        #expect(frame.applying(disabledEffects: [.reflections]).values["bz_ref_str"] == 0)
+        #expect(scene(flat: false) == full)
     }
 
     @Test("A new picture shape is kept with no TV showing, so the renderer stops reporting it")
