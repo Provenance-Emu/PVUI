@@ -59,9 +59,9 @@ extension View {
 
     /// Handles exit commands on tvOS; no-op on iOS.
     @ViewBuilder
-    func tvMediaOnExitCommand(_ handler: @escaping () -> Void) -> some View {
+    func tvMediaOnExitCommand(enabled: Bool = true, _ handler: @escaping () -> Void) -> some View {
         #if os(tvOS)
-        self.onExitCommand(perform: handler)
+        self.onExitCommand(perform: enabled ? handler : nil)
         #else
         self
         #endif

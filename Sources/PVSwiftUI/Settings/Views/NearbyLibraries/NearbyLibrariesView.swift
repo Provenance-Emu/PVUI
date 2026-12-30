@@ -228,6 +228,7 @@ struct NearbyLibrariesView: View {
                 NearbyPeerLibraryView(model: peerModel)
             } else {
                 ContentUnavailableView("This library is no longer on the network", systemImage: "wifi.slash")
+                    .settingsSubpageTracking()
                     .nearbyControllerCursor(.empty, cursor: .constant(nil), scope: .screen(route)) { _ in }
             }
         }

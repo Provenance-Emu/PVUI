@@ -105,7 +105,6 @@ struct SettingsWrapperView: View {
             showingSettings = false
         }
         .navigationBarHidden(true)
-        .background(TVOSSettingsNavigationPopBridge())
         #else
         PVSettingsView(
             conflictsController: conflictsController,
@@ -175,76 +174,3 @@ struct SettingsWrapperView: View {
         showingImportMessage = true
     }
 }
-
-extension Notification.Name {
-    /// Posted by tvOS media shell when Settings should pop one navigation level.
-    static let tvOSSettingsRequestPop = Notification.Name("TVOSSettingsRequestPop")
-}
-
-#if os(tvOS)
-import UIKit
-
-/// Hosts a lightweight UIKit controller so the tvOS Media shell can pop one UIKit-backed
-/// SwiftUI navigation level when Menu is pressed (`canPop` is driven only by SwiftUI subpage refcount).
-private struct TVOSSettingsNavigationPopBridge: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> Controller {
-        Controller()
-    }
-
-    func updateUIViewController(_ uiViewController: Controller, context: Context) {}
-
-    final class Controller: UIViewController {
-        deinit {
-            NotificationCenter.default.removeObserver(self, name: .tvOSSettingsRequestPop, object: nil)
-        }
-
-        override func viewDidLoad() {
-            super.viewDidLoad()
-            NotificationCenter.default.addObserver(
-                self,
-                selector: #selector(handleSettingsPopRequest),
-                name: .tvOSSettingsRequestPop,
-                object: nil
-            )
-        }
-
-        /// Resolves the nearest active `UINavigationController` (SwiftUI may not set `self.navigationController`).
-        private func resolvedNavigationController() -> UINavigationController? {
-            if let navigationController {
-                return navigationController
-            }
-
-            var ancestor = parent
-            while let current = ancestor {
-                if let nav = current as? UINavigationController {
-                    return nav
-                }
-                if let nav = firstNavigationController(in: current.children) {
-                    return nav
-                }
-                ancestor = current.parent
-            }
-
-            return firstNavigationController(in: children)
-        }
-
-        private func firstNavigationController(in controllers: [UIViewController]) -> UINavigationController? {
-            for controller in controllers {
-                if let nav = controller as? UINavigationController {
-                    return nav
-                }
-                if let nav = firstNavigationController(in: controller.children) {
-                    return nav
-                }
-            }
-            return nil
-        }
-
-        /// Pops one Settings subpage when requested by the parent tvOS shell.
-        @objc private func handleSettingsPopRequest() {
-            guard let nav = resolvedNavigationController(), nav.viewControllers.count > 1 else { return }
-            nav.popViewController(animated: true)
-        }
-    }
-}
-#endif

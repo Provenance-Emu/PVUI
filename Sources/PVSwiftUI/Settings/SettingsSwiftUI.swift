@@ -67,6 +67,12 @@ struct TVOSNavigationSupport: ViewModifier {
 }
 
 #if os(tvOS)
+/// Nearby pushes value routes, so its Settings entry must also be a value
+/// link. A value push can discard a view-based destination above the path.
+private enum TVSettingsRoute: Hashable {
+    case nearbyLibraries
+}
+
 /// Increments/decrements a shared refcount so nested settings destinations (A → B) keep
 /// `depth > 0` until the last tracked view disappears; a plain `Bool` would clear on the first pop.
 private enum SettingsSubpageDepthTracking {
@@ -760,6 +766,14 @@ public struct PVSettingsView: View {
                 }
                 #endif
             }
+            #if os(tvOS)
+            .navigationDestination(for: TVSettingsRoute.self) { route in
+                switch route {
+                case .nearbyLibraries:
+                    NearbyLibrariesView()
+                }
+            }
+            #endif
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .controllerFocusableButtons()
@@ -2639,13 +2653,14 @@ private struct LibrarySection2: View {
             .retroFocusButtonStyle(showBorder: false)
             #endif
 
-            ControllerNavigationLink(destination: NearbyLibrariesView()) {
-                SettingsRow(title: "Nearby Libraries",
-                            subtitle: "Browse iFly, iCube and Provenance libraries on this Wi-Fi network.",
-                            icon: .sfSymbol("antenna.radiowaves.left.and.right"))
-            }
+            let nearbyRow = SettingsRow(title: "Nearby Libraries",
+                                        subtitle: "Browse iFly, iCube and Provenance libraries on this Wi-Fi network.",
+                                        icon: .sfSymbol("antenna.radiowaves.left.and.right"))
             #if os(tvOS)
-            .retroFocusButtonStyle(showBorder: false)
+            NavigationLink(value: TVSettingsRoute.nearbyLibraries) { nearbyRow }
+                .retroFocusButtonStyle(showBorder: false)
+            #else
+            ControllerNavigationLink(destination: NearbyLibrariesView()) { nearbyRow }
             #endif
 
             ThemedToggle(isOn: $restoreMissingWithoutAsking) {
