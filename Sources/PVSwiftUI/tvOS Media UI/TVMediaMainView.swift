@@ -390,17 +390,16 @@ struct TVMediaMainView: View {
             }
             if focusCoordinator.interceptBack() { return }
             if router.handleBack() { return }
-            if router.destination == .settings, settingsCanPop {
-                NotificationCenter.default.post(name: .tvOSSettingsRequestPop, object: nil)
-                return
-            }
             focusCoordinator.openSidebar()
         }
         #endif
 
         private var layoutWithExitCommand: some View {
-            layoutWithLifecycle
-                .tvMediaOnExitCommand {
+            // Let SwiftUI pop its own Settings destinations. Intercepting Menu here
+            // and popping a UIKit controller can leave the SwiftUI path out of sync.
+            let settingsHandlesBack = router.destination == .settings && settingsCanPop && !isRenamePresented
+            return layoutWithLifecycle
+                .tvMediaOnExitCommand(enabled: !settingsHandlesBack) {
                     if isRenamePresented {
                         gameActions.clearRename()
                         return
@@ -409,10 +408,6 @@ struct TVMediaMainView: View {
                         return
                     }
                     if router.handleBack() {
-                        return
-                    }
-                    if router.destination == .settings, settingsCanPop {
-                        NotificationCenter.default.post(name: .tvOSSettingsRequestPop, object: nil)
                         return
                     }
                     focusCoordinator.toggleSidebar()
