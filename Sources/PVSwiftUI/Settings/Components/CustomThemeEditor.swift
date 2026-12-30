@@ -17,10 +17,12 @@ struct CustomThemeEditor: View {
     @State private var isExporting = false
     @State private var errorMessage: String?
 
+    private let original: CustomTheme
     var onSave: (CustomTheme) -> Void
 
     init(theme: CustomTheme, onSave: @escaping (CustomTheme) -> Void) {
         _draft = State(initialValue: theme)
+        original = theme
         self.onSave = onSave
     }
 
@@ -30,6 +32,7 @@ struct CustomThemeEditor: View {
                 Picker("Preview", selection: $preview) {
                     Text("Library").tag(Preview.library)
                     Text("Settings").tag(Preview.settings)
+                    Text("Systems").tag(Preview.systems)
                 }
                 .pickerStyle(.segmented)
                 themePreview
@@ -52,6 +55,20 @@ struct CustomThemeEditor: View {
                         }
                     }
                 }
+            }
+
+            Section("Quick Adjustments") {
+                Button("Swap Background and Panels", systemImage: "arrow.up.arrow.down") {
+                    (draft.background, draft.surface) = (draft.surface, draft.background)
+                }
+                Button("Use High Contrast Text", systemImage: "textformat") {
+                    draft.text = draft.mostReadableText
+                }
+                Button("Reset Changes", systemImage: "arrow.counterclockwise") {
+                    draft = original
+                    image = nil
+                }
+                .disabled(draft == original && image == nil)
             }
 
             Section("Colors from a Photo") {
@@ -116,7 +133,7 @@ struct CustomThemeEditor: View {
     }
 
     private enum Preview: Hashable {
-        case library, settings
+        case library, settings, systems
     }
 
     private func minimumContrast(for role: ColorRole) -> Double? {
@@ -141,6 +158,23 @@ struct CustomThemeEditor: View {
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(surface, in: RoundedRectangle(cornerRadius: 8))
+            case .systems:
+                Text("Systems").font(.headline).foregroundStyle(text)
+                HStack(spacing: 12) {
+                    Image(systemName: "gamecontroller.fill")
+                        .foregroundStyle(accent)
+                        .frame(width: 44, height: 44)
+                        .background(accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Game Boy").font(.headline)
+                        Text("12 games · 3 cores").font(.subheadline).opacity(0.8)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.down").foregroundStyle(accent)
+                }
+                .foregroundStyle(text)
+                .padding(12)
+                .background(surface, in: RoundedRectangle(cornerRadius: 18))
             case .settings:
                 Text("Appearance")
                     .font(.headline)

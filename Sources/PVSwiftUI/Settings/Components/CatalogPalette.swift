@@ -1,0 +1,46 @@
+import Foundation
+import PVSettings
+
+/// Color presets use the same editable document as imported and photo-derived palettes.
+enum CatalogPalette: String, CaseIterable, Identifiable {
+    case tidepool, kiln, signal, blueprint
+
+    var id: Self { self }
+
+    var theme: CustomTheme {
+        switch self {
+        case .tidepool:
+            CustomTheme(name: "Tidepool", dark: true, background: 0x071C23, surface: 0x10333A, text: 0xE5FAF6, accent: 0x54EBC6)
+        case .kiln:
+            CustomTheme(name: "Kiln", dark: false, background: 0xF5EBDD, surface: 0xFFF9F0, text: 0x33211C, accent: 0xA1391F)
+        case .signal:
+            CustomTheme(name: "Signal Amber", dark: true, background: 0x15130F, surface: 0x2C261C, text: 0xFFF0CF, accent: 0xFFBE4B)
+        case .blueprint:
+            CustomTheme(name: "Blueprint", dark: false, background: 0xDDEAF9, surface: 0xF5FAFF, text: 0x102C49, accent: 0x194BA6)
+        }
+    }
+
+}
+
+/// A palette is its complete set of values. Two revisions with the same name can coexist.
+enum PaletteArchive {
+    static func replacing(_ previous: CustomTheme, with next: CustomTheme, in saved: [CustomTheme]) -> [CustomTheme] {
+        var result = saved.filter { $0 != next }
+        guard previous != next, previous != .starter, !CatalogPalette.allCases.contains(where: { $0.theme == previous }),
+              !result.contains(previous) else { return result }
+        result.insert(previous, at: 0)
+        return result
+    }
+}
+
+extension CustomTheme {
+    /// Choose the foreground with the best worst-case contrast across both reading surfaces.
+    var mostReadableText: ThemeColor {
+        let black = ThemeColor(rgb: 0)
+        let white = ThemeColor(rgb: 0xFFFFFF)
+        func minimum(_ color: ThemeColor) -> Double {
+            min(color.contrastRatio(with: surface), color.contrastRatio(with: background))
+        }
+        return minimum(black) >= minimum(white) ? black : white
+    }
+}
