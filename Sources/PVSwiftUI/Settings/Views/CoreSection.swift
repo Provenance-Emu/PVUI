@@ -48,7 +48,7 @@ struct EmulatorCatalog<Rows: View>: View {
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
-                    Text("\(title) · \(resultCount)")
+                    Text(resultCount == 1 ? "1 result" : "\(resultCount) results")
                         .font(.subheadline.bold())
                         .consoleSectionLabel()
                         .accessibilityAddTraits(.isHeader)
@@ -72,7 +72,7 @@ struct EmulatorCatalog<Rows: View>: View {
         .tvOSSettingsHorizontalPadding()
         .foregroundStyle(console?.ink ?? Color(palette.settingsCellText ?? palette.gameLibraryText))
         .tint(console?.accent ?? Color(palette.defaultTintColor))
-        .consoleScreen(title)
+        .consoleScreen("Provenance")
         .background(Color(palette.gameLibraryBackground).ignoresSafeArea())
         #if os(tvOS)
         .tvOSNavigationSupport(title: title)
@@ -83,7 +83,9 @@ struct EmulatorCatalog<Rows: View>: View {
     }
 
     private var searchField: some View {
-        TextField(prompt, text: $searchText)
+        let palette = manager.currentPalette
+        let ink = console?.ink ?? Color(palette.settingsCellText ?? palette.gameLibraryText)
+        return TextField(prompt, text: $searchText, prompt: Text(prompt).foregroundColor(ink.opacity(0.78)))
             .autocorrectionDisabled()
             .accessibilityLabel(prompt)
     }
