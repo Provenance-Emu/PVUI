@@ -150,7 +150,7 @@ public enum CrossAppEntitlementPublisher {
     /// Latest verified seller snapshot, independent of FreemiumKit UI refresh timing.
     public private(set) static var directlyOwnsPlus = false
 
-    @MainActor private static var revision = 0
+    @MainActor private static var pendingScan: Task<AppStore.Environment?, Never>?
 
     @MainActor
     public static func refresh() async {
@@ -181,8 +181,23 @@ public enum CrossAppEntitlementPublisher {
 
     @MainActor
     private static func refreshVerifiedState() async -> AppStore.Environment? {
-        revision += 1
-        let request = revision
+        // A foreground notification must not supersede the user’s post-sync scan.
+        while let pendingScan { _ = await pendingScan.value }
+        guard !Task.isCancelled else { return nil }
+        let scan = Task {
+            defer { pendingScan = nil }
+            return await verifyMembership()
+        }
+        pendingScan = scan
+        return await withTaskCancellationHandler {
+            await scan.value
+        } onCancel: {
+            scan.cancel()
+        }
+    }
+
+    @MainActor
+    private static func verifyMembership() async -> AppStore.Environment? {
         guard case let .verified(app)? = try? await AppTransaction.shared else { return nil }
         let environment = app.environment
         let entitlement: (period: String, expiresAt: Date?)?
@@ -191,7 +206,7 @@ public enum CrossAppEntitlementPublisher {
         } catch {
             return nil
         }
-        guard request == revision, !Task.isCancelled else { return nil }
+        guard !Task.isCancelled else { return nil }
         if let suffix = CrossAppEntitlementReader.accountSuffix(for: environment) {
             let publishAccount = account + suffix
             if let entitlement {
