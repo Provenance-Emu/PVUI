@@ -10,7 +10,7 @@ let useWorkspaceLibrary = FileManager.default.fileExists(atPath: libraryManifest
 let libraryIdentity = useWorkspaceLibrary ? "PVLibrary" : "PVLibraryKit"
 let libraryDependency: Package.Dependency = useWorkspaceLibrary
     ? .package(path: "../PVLibrary")
-    : .package(url: "https://github.com/Provenance-Emu/PVLibraryKit.git", revision: "859755685d27c3286b709aed169de89a3a787bc6")
+    : .package(url: "https://github.com/Provenance-Emu/PVLibraryKit.git", revision: "b414c5c486326b0ce29ca5a0bd656c9cb38ea8c9")
 
 let USE_DISPLAY_LINK = false
 
@@ -36,7 +36,7 @@ let package = Package(
         // PVProgressHUD is not in a tagged release yet. Move to the next version tag once Provenance-Emu/PVPresentation#1 is released.
         .package(url: "https://github.com/Provenance-Emu/PVPresentation.git", revision: "9f8aa93554df4af98d6dc5fc2fc288a31701741b"),
         .package(url: "https://github.com/Provenance-Emu/PVAppExtensions.git", revision: "1f482e34eb3b6795602268bad207f6b8eeaf0f88"),
-        .package(url: "https://github.com/Provenance-Emu/PVCoreSDK.git", revision: "d5d70abd130d17c94cae0d6bb0a95831d31c5f1e"),
+        .package(url: "https://github.com/Provenance-Emu/PVCoreSDK.git", revision: "a703dd07edb013c47d1de81c2feca31703f44e43"),
         .package(url: "https://github.com/Provenance-Emu/PVFeatureFlags.git", exact: "1.0.0"),
         .package(url: "https://github.com/Provenance-Emu/PVNetplay.git", exact: "1.0.0"),
         .package(url: "https://github.com/Provenance-Emu/PVLibraryServices.git", revision: "08a3accbc7ddfb1ba98b9f4500d12599654ff911"),
