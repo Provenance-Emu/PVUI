@@ -423,7 +423,7 @@ extension ConsoleGamesView {
 
                 let title = game.title
                 do {
-                    try await LibraryGameWrite.offload(game.file?.url).commit(md5: md5)
+                    try await LibraryGameWrite.offload(game.file?.url).commit(md5: game.md5Hash)
                     offloadedCount += 1
                 } catch {
                     failedTitles.append(title)
