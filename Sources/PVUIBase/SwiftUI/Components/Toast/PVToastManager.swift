@@ -31,7 +31,7 @@ public final class PVToastHandle: Sendable {
     /// Safe to call from any actor or thread — internally hops to `@MainActor`
     /// via `PVToastManager.shared.dismissAsync(id:)`.
     public nonisolated func dismiss() {
-        PVToastManager.shared.dismissAsync(id: id)
+        Task { @MainActor [id] in PVToastManager.shared.dismiss(id: id) }
     }
 }
 

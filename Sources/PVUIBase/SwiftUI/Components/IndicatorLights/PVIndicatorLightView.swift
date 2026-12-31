@@ -211,8 +211,8 @@ public struct PVIndicatorLightRowView: View {
 public struct PVIndicatorOverlayView: View {
     @ObservedObject var registry: PVIndicatorRegistry
 
-    public init(registry: PVIndicatorRegistry = .shared) {
-        self.registry = registry
+    public init(registry: PVIndicatorRegistry? = nil) {
+        self.registry = registry ?? .shared
     }
 
     public var body: some View {
