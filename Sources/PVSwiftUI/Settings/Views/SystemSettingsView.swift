@@ -18,15 +18,28 @@ import PVUIBase
 
 struct SystemSettingsView: View {
     @ObservedResults(PVSystem.self) private var systems
+    @ObservedResults(PVCore.self, sortDescriptor: RealmSwift.SortDescriptor(keyPath: "projectName")) private var projects
     @State private var searchText = ""
     @Default(.unsupportedCores) private var unsupportedCores
 
+    /// Observe the forward links so a core edit refreshes search, counts and open disclosures together.
+    private func coresBySystem(_ visibility: EmulatorCatalogVisibility) -> [String: [PVCore]] {
+        var index: [String: [PVCore]] = [:]
+        for core in projects where visibility.includes(core) {
+            for system in core.supportedSystems {
+                index[system.identifier, default: []].append(core)
+            }
+        }
+        return index
+    }
+
     var body: some View {
         let visibility = EmulatorCatalogVisibility(isAppStore: AppState.shared.isAppStore, unsupportedCores: unsupportedCores)
+        let index = coresBySystem(visibility)
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         let results = systems.filter { system in
             guard !visibility.isAppStore || !system.appStoreDisabled else { return false }
-            let cores = system.cores.filter(visibility.includes)
+            let cores = index[system.identifier] ?? []
             guard !cores.isEmpty || unsupportedCores else { return false }
             return query.isEmpty || system.name.localizedStandardContains(query) ||
                 system.manufacturer.localizedStandardContains(query) ||
@@ -36,7 +49,7 @@ struct SystemSettingsView: View {
 
         EmulatorCatalog(title: "Systems", prompt: "Search systems, cores or BIOS files", searchText: $searchText, resultCount: results.count) {
             ForEach(results, id: \.identifier) { system in
-                SystemSection(system: system, visibility: visibility)
+                SystemSection(system: system, cores: index[system.identifier] ?? [], visibility: visibility)
             }
         }
     }
@@ -44,11 +57,11 @@ struct SystemSettingsView: View {
 
 private struct SystemSection: View {
     let system: PVSystem
+    let cores: [PVCore]
     let visibility: EmulatorCatalogVisibility
     @Default(.controllerLayoutVariantsBySystem) private var variantsBySystem
 
     var body: some View {
-        let cores = system.cores.filter(visibility.includes).sorted { $0.projectName < $1.projectName }
         let level = system.coreSupportLevel(isAppStore: visibility.isAppStore, unsupportedCores: visibility.unsupportedCores)
         CatalogEntry {
             CatalogSystemIcon(system: system).padding(7)

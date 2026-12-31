@@ -131,10 +131,11 @@ struct CatalogDetailButton: ViewModifier {
         .accessibilityHint(hint)
         .alert(Text(verbatim: title), isPresented: $showingDetails) {
             Button("Done", role: .cancel) {}
-                .tint(.blue)
         } message: {
             Text(verbatim: message)
         }
+        // The native alert always highlights Done in white, even on dark palettes.
+        .tint(.blue)
     }
 }
 
@@ -144,7 +145,9 @@ private struct CatalogFocusStyle: ViewModifier {
 
     func body(content: Content) -> some View {
         let accent = console?.accent ?? Color(manager.currentPalette.defaultTintColor)
-        content.retroFocusButtonStyle(focusScale: 1.02, primaryColor: accent, secondaryColor: accent, showGlow: false)
+        content
+            .tint(accent)
+            .retroFocusButtonStyle(focusScale: 1.02, primaryColor: accent, secondaryColor: accent, showGlow: false)
     }
 }
 #endif
