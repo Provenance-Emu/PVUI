@@ -344,7 +344,7 @@ public class RetroGameLibraryViewModel: ObservableObject {
             }
 
             // Show a message with the result on the main thread
-            await MainActor.run {
+            await MainActor.run { [successCount, errorMessages] in
                 if successCount == urls.count {
                     importMessage = "Successfully imported \(successCount) file(s). The game importer will process them shortly."
                 } else if successCount > 0 {

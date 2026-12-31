@@ -131,7 +131,7 @@ public class ImportProgressViewModel: ObservableObject {
         Task.detached(priority: .utility) { [weak self] in
             // Small delay to allow view initialization to complete
             try? await Task.sleep(nanoseconds: 100_000_000) // 100ms delay
-            await MainActor.run {
+            await MainActor.run { [weak self] in
                 self?.setupPrimarySubscriptions()
             }
         }

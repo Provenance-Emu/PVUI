@@ -636,7 +636,7 @@ public struct TransferPakConfigView: View {
             for port in 0..<slots {
                 paths.append(TransferPakStore.romPath(forGameMD5: md5, port: port))
             }
-            await MainActor.run { selectedPaths = paths }
+            await MainActor.run { [paths] in selectedPaths = paths }
         }
     }
 
@@ -650,7 +650,7 @@ public struct TransferPakConfigView: View {
         }
     }
 
-    private static func readGBAndGbcGamesFromCurrentThreadRealm() -> [PVGame] {
+    nonisolated private static func readGBAndGbcGamesFromCurrentThreadRealm() -> [PVGame] {
         guard let realm = try? Realm() else { return [] }
         let gbSystemIDs = [SystemIdentifier.GB.rawValue, SystemIdentifier.GBC.rawValue]
         let games = realm.objects(PVGame.self)
