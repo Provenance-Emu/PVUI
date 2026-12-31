@@ -2905,7 +2905,12 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
             guard action != nil || historyID != nil else { return }
             DispatchQueue.main.async {
                 guard let self else { return }
-                if let action { self.handleTVFrameFailure(action, output: output) }
+                if let action {
+                    // Background timeouts are expected. Keep the pending draw for the
+                    // foreground settle callback without spending a retry or dropping the TV.
+                    guard UIApplication.shared.applicationState == .active else { return }
+                    self.handleTVFrameFailure(action, output: output)
+                }
                 // Playback may have paused or resumed while the buffer was in flight.
                 if let historyID, let output,
                    output.bezelHistory.needsRedraw(after: historyID, paused: self.needsPausedPresentation, failure: action) {
@@ -2916,8 +2921,6 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
     }
 
     private func handleTVFrameFailure(_ action: TVFrameFailure.Action, output: GameExternalOutputView?) {
-        // Buffers in flight when the app leaves the foreground time out as a matter of course.
-        guard UIApplication.shared.applicationState == .active else { return }
         switch action {
         case .logOnly:
             return
