@@ -237,12 +237,13 @@ extension NetplayGKMatchCoordinator: GKMatchDelegate {
 struct GKMatchmakerRepresentable: UIViewControllerRepresentable {
 
     let request: GKMatchRequest
+    let matchDelegate: NetplayGKMatchCoordinator
     let onMatchFound: (GKMatch) -> Void
     let onCancelled: () -> Void
     let onError: (Error) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onMatchFound: onMatchFound, onCancelled: onCancelled, onError: onError)
+        Coordinator(matchDelegate: matchDelegate, onMatchFound: onMatchFound, onCancelled: onCancelled, onError: onError)
     }
 
     func makeUIViewController(context: Context) -> GKMatchmakerViewController {
@@ -270,13 +271,16 @@ struct GKMatchmakerRepresentable: UIViewControllerRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, GKMatchmakerViewControllerDelegate {
+        nonisolated let matchDelegate: NetplayGKMatchCoordinator
         let onMatchFound: (GKMatch) -> Void
         let onCancelled: () -> Void
         let onError: (Error) -> Void
 
-        init(onMatchFound: @escaping (GKMatch) -> Void,
+        init(matchDelegate: NetplayGKMatchCoordinator,
+             onMatchFound: @escaping (GKMatch) -> Void,
              onCancelled: @escaping () -> Void,
              onError: @escaping (Error) -> Void) {
+            self.matchDelegate = matchDelegate
             self.onMatchFound = onMatchFound
             self.onCancelled = onCancelled
             self.onError = onError
@@ -298,6 +302,8 @@ struct GKMatchmakerRepresentable: UIViewControllerRepresentable {
         }
 
         nonisolated func matchmakerViewController(_ viewController: GKMatchmakerViewController, didFind match: GKMatch) {
+            // The host can send its join data before a scheduled UI task gets a turn.
+            match.delegate = matchDelegate
             Task { @MainActor in
                 viewController.dismiss(animated: true)
                 onMatchFound(match)
@@ -377,6 +383,7 @@ public struct NetplayGameCenterView: View {
             if gkManager.isAuthenticated {
                 GKMatchmakerRepresentable(
                     request: makeMatchRequest(),
+                    matchDelegate: coordinator,
                     onMatchFound: { match in
                         showMatchmaker = false
                         coordinator.handleMatch(match)
