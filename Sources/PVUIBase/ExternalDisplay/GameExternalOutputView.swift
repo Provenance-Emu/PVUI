@@ -37,17 +37,21 @@ struct BezelFrameHistory {
     mutating func needsRedraw(after id: UUID, paused: Bool, failure: TVFrameFailure.Action? = nil) -> Bool {
         guard id == pendingID else { return false }
         if let failure {
+            guard failure == .logOnly, canRetry else {
+                pendingID = nil
+                return false
+            }
             seeded = false
-            guard paused, failure == .logOnly, canRetry else { return false }
             canRetry = false
-            return true
-        }
-        guard paused, !seeded else {
+        } else if seeded {
             pendingID = nil
             return false
+        } else {
+            seeded = true
         }
-        seeded = true
-        return true
+        // A live game supplies the next frame itself. Keep the ID until that frame
+        // finishes in case the player pauses between the two submissions.
+        return paused
     }
 }
 

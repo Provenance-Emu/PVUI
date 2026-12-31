@@ -810,14 +810,8 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
             guard let self = self else { return }
             self.suppressDrawUntilResumeSettled = false
-            // A history draw can be skipped while inactive or during the settle window.
-            // Only GPU completion clears the pending ID, so replay it on the current output.
-            #if os(iOS) || os(tvOS)
-            if self.localBezelOutput?.bezelHistory.pendingID != nil { self.redrawPausedFrame() }
-            #endif
-            #if os(iOS)
-            if self.externalOutput?.bezelHistory.pendingID != nil { self.redrawPausedFrame() }
-            #endif
+            // A paused history draw can be skipped while inactive or during this window.
+            self.redrawPendingBezelFrame()
             ILOG("[FREEZE] resume settle window elapsed — drawing re-enabled", category: .freeze)
         }
     }
@@ -1711,6 +1705,16 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
         commandBuffer.commit()
     }
 
+    /// An interrupted shader may still need the second frame that displays its picture.
+    private func redrawPendingBezelFrame() {
+        #if os(iOS) || os(tvOS)
+        if localBezelOutput?.bezelHistory.pendingID != nil { redrawPausedFrame() }
+        #endif
+        #if os(iOS)
+        if externalOutput?.bezelHistory.pendingID != nil { redrawPausedFrame() }
+        #endif
+    }
+
     private var pausedDrawScheduled = false
     private var drawingPausedFrame = false
 
@@ -2260,6 +2264,7 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
             guard oldValue != isPaused else { return }
             if isPaused {
                 publishPreviewFrame()
+                redrawPendingBezelFrame()
             }
 
             // Log state change for debugging
@@ -2892,7 +2897,6 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
     /// Only bezel draws supply a history ID. A fallback picture cannot seed the shader.
     private func watchTVFrame(_ commandBuffer: MTLCommandBuffer, output: GameExternalOutputView,
                               screen: String, historyID: UUID? = nil) {
-        let paused = drawingPausedFrame
         commandBuffer.addCompletedHandler { [weak self, weak output] buffer in
             let action = buffer.error.map { error in
                 ELOG("GPU error drawing the TV on \(screen): \(error)")
@@ -2900,10 +2904,12 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
             }
             guard action != nil || historyID != nil else { return }
             DispatchQueue.main.async {
-                if let action { self?.handleTVFrameFailure(action, output: output) }
+                guard let self else { return }
+                if let action { self.handleTVFrameFailure(action, output: output) }
+                // Playback may have paused or resumed while the buffer was in flight.
                 if let historyID, let output,
-                   output.bezelHistory.needsRedraw(after: historyID, paused: paused, failure: action) {
-                    self?.redrawPausedFrame()
+                   output.bezelHistory.needsRedraw(after: historyID, paused: self.needsPausedPresentation, failure: action) {
+                    self.redrawPausedFrame()
                 }
             }
         }

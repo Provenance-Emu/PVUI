@@ -31,9 +31,24 @@ struct GameExternalOutputViewTests {
         let liveID = try #require(history.pendingID)
         let live = history.needsRedraw(after: liveID, paused: false)
         #expect(!live)
+        #expect(history.pendingID == liveID)
+        let liveSecond = history.needsRedraw(after: liveID, paused: false)
+        #expect(!liveSecond)
         #expect(history.pendingID == nil)
         #expect(BezelFrameHistory(presetID: TVBezelShader.ambientID).pendingID == nil)
         #expect(BezelFrameHistory().pendingID == nil)
+    }
+
+    @Test("A live frame finishing after pause still needs a presentation")
+    func pausedDuringSubmission() throws {
+        var history = BezelFrameHistory(presetID: phosphor)
+        let liveSubmission = try #require(history.pendingID)
+        let nowPaused = history.needsRedraw(after: liveSubmission, paused: true)
+        #expect(nowPaused)
+        #expect(history.pendingID == liveSubmission)
+        let resumed = history.needsRedraw(after: liveSubmission, paused: false)
+        #expect(!resumed)
+        #expect(history.pendingID == nil)
     }
 
     @Test("A failed frame does not seed a new TV or start a retry loop")
@@ -50,10 +65,9 @@ struct GameExternalOutputViewTests {
         #expect(retry)
         #expect(seeded)
         #expect(!exhausted)
-        let recovered = history.needsRedraw(after: id, paused: true)
-        let presented = history.needsRedraw(after: id, paused: true)
-        #expect(recovered)
-        #expect(!presented)
+        #expect(history.pendingID == nil)
+        let staleCompletion = history.needsRedraw(after: id, paused: true)
+        #expect(!staleCompletion)
     }
 
     @Test("GPU faults and access revocation never request another draw")
@@ -63,6 +77,7 @@ struct GameExternalOutputViewTests {
             let id = try #require(history.pendingID)
             let retry = history.needsRedraw(after: id, paused: true, failure: failure)
             #expect(!retry)
+            #expect(history.pendingID == nil)
         }
     }
 
