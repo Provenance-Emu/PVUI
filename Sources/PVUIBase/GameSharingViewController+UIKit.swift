@@ -133,7 +133,10 @@ public extension GameSharingViewController where Self: UIViewController {
         }
         
         // Check for and add battery saves
-        if FileManager.default.fileExists(atPath: game.batterSavesPath.path), let batterySaves = try? await FileManager.default.contentsOfDirectory(at: game.batterSavesPath, includingPropertiesForKeys: nil, options: .skipsHiddenFiles), !batterySaves.isEmpty {
+        if FileManager.default.fileExists(atPath: game.batterSavesPath.path),
+           let batterySaves = try? FileManager.default.contentsOfDirectory(
+               at: game.batterSavesPath, includingPropertiesForKeys: nil, options: .skipsHiddenFiles
+           ), !batterySaves.isEmpty {
             ILOG("Adding \(batterySaves.count) battery saves to zip")
             files.append(contentsOf: batterySaves)
         }
