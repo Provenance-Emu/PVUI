@@ -122,35 +122,36 @@ public class StatusMessageManager: ObservableObject {
         setupNotificationObservers()
 
         Task { @MainActor [weak self] in
+            guard let self else { return }
             // Set up bindings to the ViewModel
-            self?.viewModel.$fileRecoveryProgress
+            self.viewModel.$fileRecoveryProgress
                 .receive(on: RunLoop.main)
-                .assign(to: &$fileRecoveryProgress)
+                .assign(to: &self.$fileRecoveryProgress)
 
-            self?.viewModel.$isImportActive
+            self.viewModel.$isImportActive
                 .receive(on: RunLoop.main)
-                .assign(to: &$isImportActive)
+                .assign(to: &self.$isImportActive)
 
             // Bind additional progress tracking from ViewModel
-            self?.viewModel.$romScanningProgress
+            self.viewModel.$romScanningProgress
                 .receive(on: RunLoop.main)
-                .assign(to: &$romScanningProgress)
+                .assign(to: &self.$romScanningProgress)
 
-            self?.viewModel.$temporaryFileCleanupProgress
+            self.viewModel.$temporaryFileCleanupProgress
                 .receive(on: RunLoop.main)
-                .assign(to: &$temporaryFileCleanupProgress)
+                .assign(to: &self.$temporaryFileCleanupProgress)
 
-            self?.viewModel.$cacheManagementProgress
+            self.viewModel.$cacheManagementProgress
                 .receive(on: RunLoop.main)
-                .assign(to: &$cacheManagementProgress)
+                .assign(to: &self.$cacheManagementProgress)
 
-            self?.viewModel.$downloadProgress
+            self.viewModel.$downloadProgress
                 .receive(on: RunLoop.main)
-                .assign(to: &$downloadProgress)
+                .assign(to: &self.$downloadProgress)
 
-            self?.viewModel.$cloudKitSyncProgress
+            self.viewModel.$cloudKitSyncProgress
                 .receive(on: RunLoop.main)
-                .assign(to: &$cloudKitSyncProgress)
+                .assign(to: &self.$cloudKitSyncProgress)
         }
     }
 
