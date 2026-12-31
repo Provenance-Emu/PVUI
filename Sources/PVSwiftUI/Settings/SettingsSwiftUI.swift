@@ -783,7 +783,8 @@ public struct PVSettingsView: View {
         .tint(Color(themeManager.currentPalette.defaultTintColor))
         .environment(\.colorScheme, themeManager.currentPalette.dark ? .dark : .light)
         #if os(iOS)
-        .preferredColorScheme(themeManager.currentPalette.dark ? .dark : .light)
+        // Embedded Settings tabs inherit their window’s appearance.
+        .preferredColorScheme(showsDoneButton ? (themeManager.currentPalette.dark ? .dark : .light) : nil)
         #endif
         #if os(tvOS)
         .environment(\.settingsSubpageDepth, $settingsSubpageDepth)

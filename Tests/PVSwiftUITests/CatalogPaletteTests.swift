@@ -44,6 +44,23 @@ final class CatalogPaletteTests: XCTestCase {
         XCTAssertEqual(saved.last?.name, "Palette 1")
     }
 
+    func testReusedRevisionSurvivesTheNextEviction() {
+        var recent = CustomTheme.starter
+        recent.name = "Reused"
+        let saved = (1..<PaletteArchive.historyLimit).map { index in
+            var theme = CustomTheme.starter
+            theme.name = "Palette \(index)"
+            return theme
+        } + [recent]
+        let refreshed = PaletteArchive.replacing(recent, with: .starter, in: saved)
+        XCTAssertEqual(refreshed, [recent] + Array(saved.dropLast()))
+        var newTheme = recent
+        newTheme.name = "New"
+        let updated = PaletteArchive.replacing(newTheme, with: .starter, in: refreshed)
+        XCTAssertEqual(updated.count, PaletteArchive.historyLimit)
+        XCTAssertEqual(Array(updated.prefix(2)), [newTheme, recent])
+    }
+
     func testAccessibleLabelsDistinguishSameNamedRevisions() {
         let first = CatalogPalette.kiln.theme
         var second = first
