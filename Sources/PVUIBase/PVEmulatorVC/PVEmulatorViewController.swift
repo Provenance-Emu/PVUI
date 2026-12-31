@@ -38,11 +38,11 @@ import JITManager
 import PVAppIntents
 #endif
 
-private weak var staticSelf: PVEmualatorControllerProtocol?
+/// The crash handler must be able to stop the core without touching UIKit on the faulting thread.
+private weak var emergencyCore: PVEmulatorCore?
 
 func uncaughtExceptionHandler(exception _: NSException?) {
-    guard let staticSelf = staticSelf else { return }
-    let core = staticSelf.core
+    guard let core = emergencyCore else { return }
     // CRITICAL: This is a C-level exception handler called on the faulting thread.
     // The process is in an unstable state and will terminate immediately after this
     // function returns. Async tasks (Task.detached, @MainActor hops) are NEVER
@@ -417,7 +417,7 @@ final class PVEmulatorViewController: PVEmulatorViewControllerRootClass, Emulato
         PVControllerManager.shared.hasLayout = false
         // Ensure a single stable GPU VC instance; do not reassign or dismiss here
 
-        staticSelf = self
+        emergencyCore = core
 
         if !isTemporary && Defaults[.autoSave] {
             NSSetUncaughtExceptionHandler(uncaughtExceptionHandler)
@@ -516,10 +516,12 @@ final class PVEmulatorViewController: PVEmulatorViewControllerRootClass, Emulato
         //        }
         // Leave emulation loop first
         if audioInited {
-            gameAudio.stopAudio()
+            MainActor.assumeIsolated { gameAudio.stopAudio() }
         }
-        NSSetUncaughtExceptionHandler(nil)
-        staticSelf = nil
+        if emergencyCore === core {
+            NSSetUncaughtExceptionHandler(nil)
+            emergencyCore = nil
+        }
         MainActor.assumeIsolated {
             gpuViewController.dismiss(animated: false)
             #if os(iOS)
@@ -2208,7 +2210,7 @@ final class PVEmulatorViewController: PVEmulatorViewControllerRootClass, Emulato
         }
         view?.removeFromSuperview()
         removeFromParent()
-        staticSelf = nil
+        if emergencyCore === core { emergencyCore = nil }
         CoreOptionsContext.currentGameMD5 = nil
 
         AppState.shared.emulationUIState.reset()
