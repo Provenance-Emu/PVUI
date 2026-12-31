@@ -2560,7 +2560,7 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
         if dualScreenLayout == nil, let output = localBezelOutput, output.superview === view,
            drawBezel(inputTexture, into: drawable.texture, output: output, emulatorCore: emulatorCore, commandBuffer: commandBuffer) {
             commandBuffer.present(drawable)
-            watchTVFrame(commandBuffer, output: output, screen: "the device")
+            watchTVFrame(commandBuffer, output: output, screen: "the device", historyID: output.bezelHistory.pendingID)
             commandBuffer.commit()
             previousCommandBuffer = commandBuffer
             frameCount += 1
@@ -2860,7 +2860,7 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
 
         if drawBezel(source, into: target, output: output, emulatorCore: emulatorCore, commandBuffer: commandBuffer) {
             commandBuffer.present(drawable)
-            watchTVFrame(commandBuffer, output: output, screen: "the external display")
+            watchTVFrame(commandBuffer, output: output, screen: "the external display", historyID: output.bezelHistory.pendingID)
             commandBuffer.commit()
             return
         }
@@ -2881,13 +2881,22 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
 
     /// Watches a frame drawn for `output` (the TV on the device, or an external display).
     /// These frames used to be committed unwatched, so a GPU that rejected them did so silently.
-    private func watchTVFrame(_ commandBuffer: MTLCommandBuffer, output: GameExternalOutputView, screen: String) {
+    /// Only bezel draws supply a history ID. A fallback picture cannot seed the shader.
+    private func watchTVFrame(_ commandBuffer: MTLCommandBuffer, output: GameExternalOutputView,
+                              screen: String, historyID: UUID? = nil) {
+        let paused = drawingPausedFrame
         commandBuffer.addCompletedHandler { [weak self, weak output] buffer in
-            guard let error = buffer.error else { return }
-            ELOG("GPU error drawing the TV on \(screen): \(error)")
-            let action = TVFrameFailure.action(for: error)
+            let action = buffer.error.map { error in
+                ELOG("GPU error drawing the TV on \(screen): \(error)")
+                return TVFrameFailure.action(for: error)
+            }
+            guard action != nil || historyID != nil else { return }
             DispatchQueue.main.async {
-                self?.handleTVFrameFailure(action, output: output)
+                if let action { self?.handleTVFrameFailure(action, output: output) }
+                if let historyID, let output,
+                   output.bezelHistory.needsRedraw(after: historyID, paused: paused, failure: action) {
+                    self?.redrawPausedFrame()
+                }
             }
         }
     }
@@ -2942,15 +2951,10 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
         guard let tube = output.tubeTarget(sceneSize: scene.size) else { return false }
         let bounds = CGRect(x: 0, y: 0, width: tube.width, height: tube.height)
         let picture = RenderGeometry.aspectFit(aspect: aspect, in: bounds).integral.intersection(bounds)
-        guard drawExternalPicture(source, into: tube, rect: picture, filter: output.filter,
-                                  emulatorCore: emulatorCore, commandBuffer: commandBuffer),
-              output.bezelProcessor.render(source: tube, target: target, commandBuffer: commandBuffer,
-                                           contentRect: scene, screenType: emulatorCore.screenType) else { return false }
-        if output.bezelHistory.didEncodeFrame(paused: drawingPausedFrame) {
-            // The next main-queue draw uses a fresh drawable on the same ordered Metal queue.
-            redrawPausedFrame()
-        }
-        return true
+        return drawExternalPicture(source, into: tube, rect: picture, filter: output.filter,
+                                   emulatorCore: emulatorCore, commandBuffer: commandBuffer)
+            && output.bezelProcessor.render(source: tube, target: target, commandBuffer: commandBuffer,
+                                            contentRect: scene, screenType: emulatorCore.screenType)
     }
 
     /// Encodes the game picture into `rect` of `target`, black around it: through `filter`

@@ -21,17 +21,33 @@ import SkinKitUI
 /// Phosphor Persistence displays the previous frame. A new chain needs one frame
 /// to populate its history, even when the game is paused on a single texture.
 struct BezelFrameHistory {
-    private var needsFirstFrame: Bool
+    /// Each new chain gets its own ID, even when reloading the same preset.
+    private(set) var pendingID: UUID?
+    private var seeded = false
+    private var canRetry = true
 
     init(presetID: String? = nil) {
-        needsFirstFrame = presetID?.hasSuffix("/phosphor-persistence") == true
+        if presetID?.hasSuffix("/phosphor-persistence") == true {
+            pendingID = UUID()
+        }
     }
 
-    /// Only a successful encode seeds history. Live playback supplies its own next frame.
-    mutating func didEncodeFrame(paused: Bool) -> Bool {
-        guard needsFirstFrame else { return false }
-        needsFirstFrame = false
-        return paused
+    /// Only completed GPU work can supply the previous frame. Retry a recoverable failure
+    /// once per chain, including a failure on the second draw that displays the picture.
+    mutating func needsRedraw(after id: UUID, paused: Bool, failure: TVFrameFailure.Action? = nil) -> Bool {
+        guard id == pendingID else { return false }
+        if let failure {
+            seeded = false
+            guard paused, failure == .logOnly, canRetry else { return false }
+            canRetry = false
+            return true
+        }
+        guard paused, !seeded else {
+            pendingID = nil
+            return false
+        }
+        seeded = true
+        return true
     }
 }
 
