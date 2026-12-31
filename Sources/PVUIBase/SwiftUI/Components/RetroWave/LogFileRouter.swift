@@ -33,6 +33,8 @@ public enum LogFileRouter {
         case .textPrefix:
             return IncomingLogFile.classify(fileExtension: fileExtension,
                                             textPrefix: withSecurityScope(url) { textPrefix(at: url) })
+        @unknown default:
+            return IncomingLogFile.classify(fileExtension: fileExtension)
         }
     }
 
