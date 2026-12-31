@@ -124,8 +124,8 @@ public final class PVApplicationServices: NSObject, ObservableObject {
 
         /// Reimport the library
         NotificationCenter.default.publisher(for: .PVReimportLibrary)
-            .flatMap { _ in
-                Future<Void, Never> { promise in
+            .flatMap { [weak self] _ in
+                Future<Void, Never> { [weak self] promise in
                     Task.detached(priority: .utility) { [weak self] in
                         guard let self else {
                             promise(.success(()))
@@ -180,8 +180,8 @@ public final class PVApplicationServices: NSObject, ObservableObject {
         /// Refresh the library
         NotificationCenter.default.publisher(for: .PVRefreshLibrary)
             .receive(on: DispatchQueue.global(qos: .userInitiated)) // Move off main thread for potentially long refresh
-            .flatMap { _ -> Future<Void, Error> in // Explicit return type
-                Future<Void, Error> { promise in
+            .flatMap { [weak self] _ -> Future<Void, Error> in // Explicit return type
+                Future<Void, Error> { [weak self] promise in
                     Task.detached(priority: .userInitiated) { [weak self] in // Detached task for the whole refresh operation
                         guard let self = self else {
                             promise(.failure(NSError(domain: "PVApplicationServices", code: 0, userInfo: [NSLocalizedDescriptionKey: "Application services deallocated"])))

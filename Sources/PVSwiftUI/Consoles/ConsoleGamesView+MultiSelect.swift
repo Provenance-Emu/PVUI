@@ -111,7 +111,7 @@ extension ConsoleGamesView {
         Color.clear
             .frame(width: 0, height: 0)
             .allowsHitTesting(false)
-            .onChange(of: gamesViewModel.isMultiSelectMode) { isActive in
+            .onChange(of: gamesViewModel.isMultiSelectMode) { [weak gamesViewModel] isActive in
                 let state = MultiSelectToolbarState.shared
                 if isActive {
                     state.activate()

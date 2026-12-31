@@ -204,7 +204,7 @@ extension PVBroadcastManager: RPBroadcastActivityViewControllerDelegate {
         error: Error?
     ) {
         // Always dismiss the activity VC first, regardless of success/failure/cancel.
-        Task { @MainActor in
+        Task { @MainActor [weak self] in
             broadcastActivityViewController.dismiss(animated: true) { [weak self] in
                 guard let self = self else { return }
 
