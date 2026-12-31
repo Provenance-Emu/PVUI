@@ -29,7 +29,7 @@ extension PVApplicationServices: INPlayMediaIntentHandling {
     /// Siri populates `intent.mediaItems` from prior `INInteraction` donations.
     /// Each `INMediaItem.identifier` contains the game's MD5 hash; if absent,
     /// Siri may supply only a `title` from the user's utterance.
-    public func handle(intent: INPlayMediaIntent,
+    public nonisolated func handle(intent: INPlayMediaIntent,
                        completion: @escaping (INPlayMediaIntentResponse) -> Void) {
         ILOG("PVApplicationServices+MediaIntent: handle(intent:) called")
 
@@ -62,7 +62,7 @@ extension PVApplicationServices: INPlayMediaIntentHandling {
     // MARK: - Resolve
 
     /// Lets Siri confirm / disambiguate media items before calling `handle`.
-    public func resolveMediaItems(
+    public nonisolated func resolveMediaItems(
         for intent: INPlayMediaIntent,
         with completion: @escaping ([INPlayMediaMediaItemResolutionResult]) -> Void
     ) {
@@ -126,7 +126,7 @@ extension PVApplicationServices: INPlayMediaIntentHandling {
     /// Realm lookup by MD5.
     /// Uses a fresh Realm instance and returns a frozen snapshot so callers can safely retain
     /// the result after the Realm instance goes out of scope (e.g. passed into a Task or closure).
-    private func fetchMediaGame(byMD5 md5: String) -> PVGame? {
+    private nonisolated func fetchMediaGame(byMD5 md5: String) -> PVGame? {
         do {
             let realm = try Realm(configuration: RealmConfiguration.realmConfig)
             return realm.object(ofType: PVGame.self, forPrimaryKey: md5.uppercased())?.freeze()
@@ -136,7 +136,7 @@ extension PVApplicationServices: INPlayMediaIntentHandling {
         }
     }
 
-    private func launchMediaGame(
+    private nonisolated func launchMediaGame(
         _ game: PVGame,
         md5: String,
         completion: @escaping (INPlayMediaIntentResponse) -> Void
@@ -153,7 +153,7 @@ extension PVApplicationServices: INPlayMediaIntentHandling {
         completion(INPlayMediaIntentResponse(code: .success, userActivity: activity))
     }
 
-    private func searchAndLaunchMedia(
+    private nonisolated func searchAndLaunchMedia(
         title: String,
         completion: @escaping (INPlayMediaIntentResponse) -> Void
     ) {
@@ -169,7 +169,7 @@ extension PVApplicationServices: INPlayMediaIntentHandling {
     /// Returns games whose title matches `query` (exact first, then fuzzy).
     /// Uses a fresh Realm instance and returns frozen snapshots so callers can safely retain
     /// results after the Realm instance goes out of scope.
-    private func searchMediaGames(matchingTitle query: String) -> [PVGame] {
+    private nonisolated func searchMediaGames(matchingTitle query: String) -> [PVGame] {
         do {
             let realm = try Realm(configuration: RealmConfiguration.realmConfig)
 
