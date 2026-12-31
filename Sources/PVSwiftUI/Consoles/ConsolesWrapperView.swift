@@ -371,6 +371,10 @@ struct ConsolesWrapperView: SwiftUI.View {
         }
     }
 
+    #if os(iOS)
+    @Environment(\.librarySourceMenu) private var sourceMenu
+    #endif
+
     @ViewBuilder
     private var noConsolesView: some View {
         NoConsolesView(delegate: rootDelegate as! PVMenuDelegate)
@@ -378,6 +382,13 @@ struct ConsolesWrapperView: SwiftUI.View {
                 Label("No Consoles", systemImage: "xmark.circle")
             }
             .tag("noConsoles")
+            #if os(iOS)
+            .safeAreaInset(edge: .bottom) {
+                if LibraryLayout.usesCompactPhoneChrome(verticalSizeClass), let sourceMenu {
+                    sourceMenu.padding(.bottom, LibraryLayout.systemSelectorBottomGap + bottomSafeAreaInset)
+                }
+            }
+            #endif
     }
 
     var forceRetroarchConsole: Bool {

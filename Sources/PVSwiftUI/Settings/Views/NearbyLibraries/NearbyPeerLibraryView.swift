@@ -305,6 +305,9 @@ enum NearbyItemAction: Equatable {
             self = .stop
         } else if copyState == .importing {
             self = .importing
+        } else if isContentServer && missingFile {
+            // A Realm record or a previous import can outlive its file.
+            self = .downloadAndPlay
         } else if canPlay && isContentServer {
             self = .play
         } else if inLibrary || copyState == .completed {

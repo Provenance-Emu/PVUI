@@ -23,6 +23,7 @@ struct FloatingSystemSelectorItem: Identifiable {
 struct FloatingSystemSelector: View {
     let items: [FloatingSystemSelectorItem]
     @Binding var selection: String
+    @Environment(\.librarySourceMenu) private var sourceMenu
     @Environment(\.appConsoleStyle) private var console
     @ObservedObject private var themeManager = ThemeManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -34,41 +35,47 @@ struct FloatingSystemSelector: View {
     private static let minItemWidth: CGFloat = 48
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 2) {
-                    ForEach(items) { item in
-                        systemButton(item)
+        HStack(spacing: 0) {
+            if let sourceMenu {
+                sourceMenu
+                Divider().padding(.vertical, 8)
+            }
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 2) {
+                        ForEach(items) { item in
+                            systemButton(item)
+                        }
+                    }
+                    .padding(.horizontal, Self.edgeFade)
+                }
+                // Items fade out at the ends instead of being cut by the rounded corners.
+                .mask {
+                    HStack(spacing: 0) {
+                        LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: Self.edgeFade)
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: Self.edgeFade)
                     }
                 }
-                .padding(.horizontal, Self.edgeFade)
-            }
-            // Items fade out at the ends instead of being cut by the rounded corners.
-            .mask {
-                HStack(spacing: 0) {
-                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: Self.edgeFade)
-                    Color.black
-                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: Self.edgeFade)
+                .onChange(of: selection, initial: true) { _, value in
+                    if reduceMotion {
+                        proxy.scrollTo(value, anchor: .center)
+                    } else {
+                        withAnimation { proxy.scrollTo(value, anchor: .center) }
+                    }
                 }
-            }
-            .onChange(of: selection, initial: true) { _, value in
-                if reduceMotion {
-                    proxy.scrollTo(value, anchor: .center)
-                } else {
-                    withAnimation { proxy.scrollTo(value, anchor: .center) }
+                .onChange(of: items.map(\.id)) { _, _ in
+                    proxy.scrollTo(selection, anchor: .center)
                 }
-            }
-            .onChange(of: items.map(\.id)) { _, _ in
-                proxy.scrollTo(selection, anchor: .center)
             }
         }
         .frame(height: metrics.height)
         .consoleDock(console) { $0.libraryDockChrome() }
         .padding(.horizontal, LibraryLayout.chromeHorizontalInset)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Systems")
+        .accessibilityLabel(sourceMenu == nil ? "Systems" : "Library source and systems")
     }
 
     private func systemButton(_ item: FloatingSystemSelectorItem) -> some View {

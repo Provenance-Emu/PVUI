@@ -40,6 +40,24 @@ public struct PVLibraryRootView: View {
     @State private var selectedContentServer: DiscoveredContentServer?
     @State private var showingContentServers = false
     @State private var contentLibraries = NearbyLibrariesModel()
+    #if os(iOS)
+    @AppStorage("LibrarySharing.combinedServer") private var combinedServer = ""
+
+    @State private var pendingScope: LibraryScope = .remote
+
+    private var sourceMenu: LibrarySourceMenu {
+        let saved = contentLibraries.contentServers.map { server in
+            let peer = contentLibraries.contentServerPeer(server)
+            return LibrarySourceMenu.Server(id: peer.id, name: server.url.host ?? peer.serviceName)
+        }
+        return LibrarySourceMenu(saved: saved, discovered: contentServerDiscovery.servers,
+                                 serverID: $selectedContentServerID, combinedServer: $combinedServer) { server, scope in
+            pendingScope = scope
+            selectedContentServer = server
+            showingContentServers = true
+        }
+    }
+    #endif
     @AppStorage("LibrarySharing.selectedContentServer") private var selectedContentServerID = ""
     #endif
 
@@ -55,6 +73,10 @@ public struct PVLibraryRootView: View {
     public var body: some View {
         libraryContent
             #if os(iOS)
+            .environment(\.librarySourceMenu, sourceMenu)
+            .onChange(of: selectedContentServerID) { _, id in
+                if combinedServer != id { combinedServer = "" }
+            }
             .transformPreference(LibraryLayoutActivity.self) { activity in
                 if navigation.sheet == .settings { activity.insert(.settings) }
             }
@@ -84,8 +106,16 @@ public struct PVLibraryRootView: View {
             }
             .modifier(LibrarySidebarSheetPresenter(viewModel: navigation.viewModel))
             #if os(iOS) || os(tvOS)
-            .sheet(isPresented: $showingContentServers, onDismiss: { selectedContentServer = nil }) {
+            .sheet(isPresented: $showingContentServers, onDismiss: {
+                selectedContentServer = nil
+                #if os(iOS)
+                pendingScope = .remote
+                #endif
+            }) {
                 NearbyLibrariesSheet(initialServer: selectedContentServer, model: contentLibraries) { id in
+                    #if os(iOS)
+                    combinedServer = pendingScope.selection(server: id)?.combinedServer ?? ""
+                    #endif
                     selectedContentServerID = id
                     showingContentServers = false
                 }
@@ -266,7 +296,7 @@ public struct PVLibraryRootView: View {
             .environment(\.libraryBottomSafeAreaInset, bottomInset)
     }
 
-    #if os(iOS) || os(tvOS)
+    #if os(tvOS)
     private var serverTabs: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
@@ -299,9 +329,11 @@ public struct PVLibraryRootView: View {
                         selectedContentServer = server
                         showingContentServers = true
                     }
+                    #if os(tvOS)
                     if !contentLibraries.contentServers.isEmpty {
                         serverTabs
                     }
+                    #endif
                     #else
                     LibraryHeader(viewModel: navigation.viewModel, headerState: navigation.viewModel.headerState, navigation: navigation)
                     #endif
@@ -311,7 +343,8 @@ public struct PVLibraryRootView: View {
                             if !selectedContentServerID.isEmpty, let server = contentLibraries.peerModel(forPeerID: selectedContentServerID) {
                                 #if os(iOS)
                                 // A server opens like the local library: covers by system, same selector and order.
-                                RemoteLibraryView(model: server, sortAscending: navigation.viewModel.sortConsolesAscending)
+                                RemoteLibraryView(model: server, sortAscending: navigation.viewModel.sortConsolesAscending,
+                                                  includesLocal: combinedServer == selectedContentServerID)
                                     .environment(\.libraryBottomSafeAreaInset, geometry.safeAreaInsets.bottom)
                                     .id(selectedContentServerID)
                                 #else
@@ -752,7 +785,7 @@ private struct LibraryHeader: View {
             .overlay { headerRing(.destinations) }
             .accessibilityLabel("Library destinations")
             #if os(iOS)
-            if verticalSizeClass == .compact && selectedServerID.isEmpty {
+            if !LibraryLayout.usesCompactPhoneChrome(verticalSizeClass) && selectedServerID.isEmpty {
                 FloatingSystemSelector(items: systemItems, selection: Binding(
                     get: { navigation.tabs.selectedTab },
                     set: selectLocalTab
