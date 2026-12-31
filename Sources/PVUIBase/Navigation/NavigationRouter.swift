@@ -93,11 +93,11 @@ public protocol RouteProvider: AnyObject {
 public final class NavigationRouter: ObservableObject {
 
     /// The application-wide shared router.
-    public static let shared = NavigationRouter()
+    public nonisolated static let shared = NavigationRouter()
 
     private var providers: [WeakProviderBox] = []
 
-    public init() {}
+    public nonisolated init() {}
 
     // MARK: - Provider Registration
 
