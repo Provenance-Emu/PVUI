@@ -77,5 +77,23 @@ struct NetplayMatchHandoffTests {
         #expect(connected)
         #expect(attempts == ["192.0.2.1", "192.0.2.2"])
     }
+
+    @Test
+    func duplicateMatchCannotReplaceTheBridgeOwnerWhileStarting() async throws {
+        let coordinator = NetplayGKMatchCoordinator(gameName: "Game", coreIdentifier: "Core", localGameHash: "")
+        let first = GKMatch()
+        let second = GKMatch()
+        first.delegate = coordinator
+        second.delegate = coordinator
+        var connected = false
+        coordinator.onConnected = { connected = true }
+        try await coordinator.startSession(for: first, start: {
+            coordinator.handleMatch(second)
+            #expect(second.delegate == nil)
+            #expect(first.delegate === coordinator)
+        }, disconnect: { Issue.record("The original match still owns the bridge") })
+        #expect(connected)
+        #expect(!coordinator.isExchangingAddresses)
+    }
 }
 #endif

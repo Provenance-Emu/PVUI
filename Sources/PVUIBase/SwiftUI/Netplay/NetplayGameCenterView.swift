@@ -116,6 +116,13 @@ final class NetplayGKMatchCoordinator: NSObject, ObservableObject {
     func handleMatch(_ match: GKMatch) {
         // An early failure can detach the delegate before the sheet finishes dismissing.
         guard match.delegate === self, activeMatch !== match else { return }
+        // The shared bridge accepts one session. A duplicate matchmaker callback
+        // cannot replace the owner while its start or cleanup is suspended.
+        guard !startingSession, !joining else {
+            match.delegate = nil
+            match.disconnect()
+            return
+        }
         activeMatch?.delegate = nil
         activeMatch = match
         isExchangingAddresses = true
@@ -142,7 +149,8 @@ final class NetplayGKMatchCoordinator: NSObject, ObservableObject {
         finish: @MainActor () throws -> Void = {},
         disconnect: @MainActor () async -> Void = { await ObservableNetplayManager.shared.disconnect() }
     ) async throws {
-        guard match.delegate === self, !startingSession else { return }
+        guard match.delegate === self else { throw CancellationError() }
+        guard !startingSession else { throw NetplayError.alreadyActive }
         startingSession = true
         defer {
             startingSession = false
