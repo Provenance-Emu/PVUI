@@ -31,4 +31,27 @@ final class CatalogPaletteTests: XCTestCase {
         XCTAssertTrue(PaletteArchive.replacing(.starter, with: preset, in: []).isEmpty)
         XCTAssertTrue(PaletteArchive.replacing(preset, with: .starter, in: []).isEmpty)
     }
+
+    func testOnlyTheMostRecentCustomRevisionsAreKept() {
+        var theme = CustomTheme.starter
+        var saved: [CustomTheme] = []
+        for index in 0...PaletteArchive.historyLimit {
+            theme.name = "Palette \(index)"
+            saved = PaletteArchive.replacing(theme, with: .starter, in: saved)
+        }
+        XCTAssertEqual(saved.count, PaletteArchive.historyLimit)
+        XCTAssertEqual(saved.first?.name, "Palette \(PaletteArchive.historyLimit)")
+        XCTAssertEqual(saved.last?.name, "Palette 1")
+    }
+
+    func testAccessibleLabelsDistinguishSameNamedRevisions() {
+        let first = CatalogPalette.kiln.theme
+        var second = first
+        second.text = ThemeColor(rgb: 0)
+        var third = first
+        third.dark.toggle()
+        let saved = [first, second, third]
+        XCTAssertEqual(Set(saved.map { PaletteArchive.label(for: $0, in: saved) }).count, saved.count)
+        XCTAssertEqual(PaletteArchive.label(for: first, in: [first]), first.name)
+    }
 }

@@ -33,13 +33,33 @@ enum CatalogPalette: String, CaseIterable, Identifiable {
 
 /// A palette is its complete set of values. Two revisions with the same name can coexist.
 enum PaletteArchive {
+    /// Previous custom colors are saved automatically, newest first.
+    static let historyLimit = 20
+
     static func replacing(_ previous: CustomTheme, with next: CustomTheme, in saved: [CustomTheme]) -> [CustomTheme] {
         var result = saved.filter { $0 != next }
         guard previous != next, previous != .starter,
               !CatalogPalette.allCases.contains(where: { $0.theme == previous }),
               !result.contains(previous) else { return result }
         result.insert(previous, at: 0)
-        return result
+        return Array(result.prefix(historyLimit))
+    }
+
+    /// Announce only the colors that distinguish identically named revisions.
+    static func label(for theme: CustomTheme, in saved: [CustomTheme]) -> String {
+        let others = saved.filter { $0.name == theme.name && $0 != theme }
+        guard !others.isEmpty else { return theme.name }
+        var parts = [theme.name]
+        if others.contains(where: { $0.dark != theme.dark }) {
+            parts.append(theme.dark ? "Dark" : "Light")
+        }
+        let roles: [(String, KeyPath<CustomTheme, ThemeColor>)] = [
+            ("Accent", \.accent), ("Background", \.background), ("Panels", \.surface), ("Text", \.text)
+        ]
+        for (role, key) in roles where others.contains(where: { $0[keyPath: key] != theme[keyPath: key] }) {
+            parts.append("\(role) \(theme[keyPath: key].hex)")
+        }
+        return parts.joined(separator: ", ")
     }
 }
 

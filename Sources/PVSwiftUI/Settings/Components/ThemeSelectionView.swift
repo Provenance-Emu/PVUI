@@ -715,7 +715,7 @@ extension ThemeSelectionView {
                     .accessibilityHint("Apply this palette using Classic controls.")
                 }
             }
-            Text("Choosing a palette switches to Classic controls. Your previous custom colors stay in Saved Palettes.")
+            Text("Choosing a palette switches to Classic controls. Saved Palettes keeps your last \(PaletteArchive.historyLimit) custom versions.")
                 .font(.footnote)
                 .foregroundStyle(Color(themeManager.currentPalette.gameLibraryText).opacity(0.8))
         }
@@ -726,16 +726,18 @@ extension ThemeSelectionView {
         if !savedPalettes.isEmpty {
             ThemeSection(title: "Saved Palettes", titleColor: Color(themeManager.currentPalette.defaultTintColor)) {
                 ForEach(savedPalettes, id: \.self) { theme in
+                    let label = PaletteArchive.label(for: theme, in: savedPalettes)
                     HStack {
                         Button { saveCustomTheme(theme) } label: {
                             editableThemeLabel(theme, selected: false)
                         }
                         .catalogButtonStyle()
+                        .accessibilityLabel(label)
                         Button(role: .destructive) { pendingRemoval = theme } label: {
                             Image(systemName: "trash").frame(minWidth: 44, minHeight: 44)
                         }
                         .catalogButtonStyle()
-                        .accessibilityLabel("Delete \(theme.name)")
+                        .accessibilityLabel("Delete \(label)")
                     }
                     .consoleWidget(.row)
                 }
@@ -744,7 +746,9 @@ extension ThemeSelectionView {
                 get: { pendingRemoval != nil },
                 set: { if !$0 { pendingRemoval = nil } }
             ), presenting: pendingRemoval) { theme in
-                Button("Delete \(theme.name)", role: .destructive) { savedPalettes.removeAll { $0 == theme } }
+                Button("Delete \(PaletteArchive.label(for: theme, in: savedPalettes))", role: .destructive) {
+                    savedPalettes.removeAll { $0 == theme }
+                }
             }
         }
     }

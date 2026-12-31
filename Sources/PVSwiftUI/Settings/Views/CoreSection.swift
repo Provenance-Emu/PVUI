@@ -196,6 +196,9 @@ struct CoreSection: View {
             Text(core.displayName).font(.headline)
             Text(systems.count == 1 ? "1 system" : "\(systems.count) systems")
                 .font(.subheadline).opacity(0.8)
+            if core.isDeprecated {
+                Label("Deprecated", systemImage: "exclamationmark.triangle").font(.caption.bold())
+            }
             if core.disabled {
                 Label("Disabled", systemImage: "nosign").font(.caption.bold())
             }
