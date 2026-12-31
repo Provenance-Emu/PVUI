@@ -19,7 +19,6 @@ import RealmSwift
 import PVLogging
 import PVFileSystem
 import Combine
-import Observation
 #if canImport(PVAppIntents)
 import PVAppIntents
 #endif
@@ -35,7 +34,8 @@ public final class PVGameLibraryUpdatesController: ObservableObject {
     public let directoryWatcher: DirectoryWatcher
     public let biosWatcher: BIOSWatcher
 
-    private var statusCheckTimer: Timer?
+    private var importsTask: Task<Void, Never>?
+    private var completedFilesTask: Task<Void, Never>?
 
     public enum State {
         case idle
@@ -51,7 +51,6 @@ public final class PVGameLibraryUpdatesController: ObservableObject {
 
     public func pause() {
         state = .idle
-        stopObserving()
     }
 
     private var hudCoordinator: HUDCoordinator {
@@ -93,9 +92,14 @@ public final class PVGameLibraryUpdatesController: ObservableObject {
         handleFileImports(importPath: importPath)
     }
 
+    deinit {
+        importsTask?.cancel()
+        completedFilesTask?.cancel()
+        biosTask?.cancel()
+    }
+
     private func setupObservers() {
         setupImportHandlers()
-        setupExtractionStatusObserver()
         setupCompletedFilesObserver()
         setupBIOSObserver()
     }
@@ -135,204 +139,39 @@ public final class PVGameLibraryUpdatesController: ObservableObject {
         }
     }
 
-    var statusExtractionSateObserver: Task<Void, Never>?
-    private func setupExtractionStatusObserver() {
-        let taskID = UUID()
-        DLOG("Starting extraction status observer task: \(taskID)")
-        statusExtractionSateObserver?.cancel()
-
-        statusExtractionSateObserver = Task(priority: .utility) {
-            defer { DLOG("Ending extraction status observer task: \(taskID)") }
-
-            var hideTask: Task<Void, Never>?
-            var isHidingHUD = false
-            var lastStatus: ExtractionStatus = .idle
-
-            for await status in extractionStatusStream() {
-                guard lastStatus != status else { continue }
-                lastStatus = status
-                await MainActor.run {
-                    DLOG("[\(taskID)] Received status: \(status)")
-
-                    if isHidingHUD {
-                        DLOG("[\(taskID)] Already hiding HUD, skipping update")
-                        return
-                    }
-
-                    Task { @MainActor in
-                        let hudState = Self.handleExtractionStatus(status)
-                        await self.hudCoordinator.updateHUD(hudState)
-                    }
-
-                    hideTask?.cancel()
-
-                    switch status {
-                    case .completed:
-                        isHidingHUD = true
-                        hideTask = createHideHUDTask(taskID: taskID) {
-                            isHidingHUD = false
-                        }
-                    case .idle:
-                        hideTask = Task {
-                            let hudState: HudState = .hidden
-                            await self.hudCoordinator.updateHUD(hudState)
-                        }
-                    default:
-                        break
-                    }
-                }
-            }
-        }
-    }
-
-    private func createHideHUDTask(taskID: UUID, completion: @escaping () -> Void) -> Task<Void, Never> {
-        Task.detached { @MainActor in
-            DLOG("[\(taskID)] Starting HUD hide delay")
-            do {
-                try await Task.sleep(for: .seconds(1))
-                if !Task.isCancelled {
-                    DLOG("[\(taskID)] Hiding HUD after delay")
-                    Task {
-                        let hudState: HudState = .hidden
-                        await self.hudCoordinator.updateHUD(hudState)
-                    }
-                    completion()
-                }
-            } catch {
-                DLOG("[\(taskID)] Error during hide delay: \(error)")
-                completion()
-            }
-        }
-    }
-
     private func setupCompletedFilesObserver() {
         let taskID = UUID()
         DLOG("Starting completed files observer task: \(taskID)")
 
-        Task.detached(priority: .background) { [self] in
+        completedFilesTask = Task(priority: .background) { [weak self, directoryWatcher] in
             defer { DLOG("Ending completed files observer task: \(taskID)") }
 
             for await completedFiles in directoryWatcher.completedFilesSequence {
+                guard let self, !Task.isCancelled else { return }
                 await processCompletedFiles(completedFiles)
             }
         }
     }
 
-    private func extractionStatusStream() -> AsyncStream<ExtractionStatus> {
-        let streamID = UUID()
-        DLOG("Creating extraction status stream: \(streamID)")
-
-        return AsyncStream { continuation in
-            let task = Task(priority: .background) {
-                defer { DLOG("Ending extraction status stream task: \(streamID)") }
-
-                if #available(iOS 17.0, tvOS 17.0, *) {
-                    await observeStatusWithTracking(streamID: streamID, continuation: continuation)
-                } else {
-                    await observeStatusWithTimer(streamID: streamID, continuation: continuation)
-                }
-            }
-
-            continuation.onTermination = { _ in
-                DLOG("Stream \(streamID) terminated, cancelling task")
-                task.cancel()
-                self.statusCheckTimer?.invalidate()
-                self.statusCheckTimer = nil
-            }
-        }
-    }
-
-    @available(iOS 17.0, tvOS 17.0, *)
-    private func observeStatusWithTracking(streamID: UUID, continuation: AsyncStream<ExtractionStatus>.Continuation) async {
-        var lastStatus: ExtractionStatus?
-
-        while !Task.isCancelled {
-            let status = withObservationTracking {
-                directoryWatcher.extractionStatus
-            } onChange: {
-                Task { @MainActor in
-                    let newStatus = self.directoryWatcher.extractionStatus
-                    if newStatus != lastStatus {
-                        DLOG("[\(streamID)] Status changed to: \(newStatus)")
-                        continuation.yield(newStatus)
-                        lastStatus = newStatus
-
-                        // If we reach completed or idle state, finish the stream
-                        if case .completed = newStatus {
-                            DLOG("[\(streamID)] Extraction completed, finishing stream")
-                            continuation.finish()
-                        } else if case .idle = newStatus {
-                            DLOG("[\(streamID)] Extraction idle, finishing stream")
-                            continuation.finish()
-                        }
-                    }
-                }
-            }
-
-            // Only yield initial status if different
-            if status != lastStatus {
-                DLOG("[\(streamID)] Initial status: \(status)")
-                continuation.yield(status)
-                lastStatus = status
-
-                // Check if we should finish the stream on initial status
-                if case .completed = status {
-                    DLOG("[\(streamID)] Initial status completed, finishing stream")
-                    continuation.finish()
-                    break
-                } else if case .idle = status {
-                    DLOG("[\(streamID)] Initial status idle, finishing stream")
-                    continuation.finish()
-                    break
-                }
-            }
-
-            try? await Task.sleep(for: .seconds(0.1))
-        }
-    }
-
-    private func observeStatusWithTimer(streamID: UUID, continuation: AsyncStream<ExtractionStatus>.Continuation) async {
-        var lastStatus: ExtractionStatus?
-
-        statusCheckTimer?.invalidate()
-        statusCheckTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-            guard let self = self else { return }
-            let newStatus = self.directoryWatcher.extractionStatus
-            if newStatus != lastStatus {
-                DLOG("[\(streamID)] Timer status changed: \(newStatus)")
-                continuation.yield(newStatus)
-                lastStatus = newStatus
-            }
-        }
-
-        let initialStatus = directoryWatcher.extractionStatus
-        if initialStatus != lastStatus {
-            DLOG("[\(streamID)] Timer initial status: \(initialStatus)")
-            continuation.yield(initialStatus)
-            lastStatus = initialStatus
-        }
-    }
-
-    deinit {
-        stopObserving()
-    }
-
-    func stopObserving() {
-        statusCheckTimer?.invalidate()
-        statusCheckTimer = nil
-    }
-
     private func handleFileImports(importPath: URL) {
-        Task {
-            let initialScan = await scanInitialFiles(at: importPath)
+        // DirectoryWatcher stores a single status continuation. Subscribe before
+        // the initial scan and route HUD and import events from the same stream.
+        let statuses = directoryWatcher.extractionStatusSequence
+        importsTask = Task { [weak self, directoryWatcher] in
+            let initialScan = Self.scanInitialFiles(at: importPath)
+            guard !Task.isCancelled else { return }
             if !initialScan.isEmpty {
                 // Through the multi-file gate: a share sheet can cold-launch the app
                 // halfway through handing over a GDI set.
                 await directoryWatcher.submitForImport(initialScan)
             }
 
-            for await extractedFiles in directoryWatcher.extractedFilesStream(at: importPath) {
-                var readyURLs:[URL] = []
+            for await status in statuses {
+                guard let self, !Task.isCancelled else { return }
+                let update = ExtractionUpdate(status)
+                await hudCoordinator.showExtraction(update.state, hideAfter: update.hideAfter)
+                guard let extractedFiles = update.importPaths else { continue }
+                var readyURLs: [URL] = []
                 for url in extractedFiles {
                     if await (!directoryWatcher.isWatchingFile(at: url)) {
                         readyURLs.append(url)
@@ -350,9 +189,9 @@ public final class PVGameLibraryUpdatesController: ObservableObject {
         }
     }
 
-    private func scanInitialFiles(at path: URL) async -> [URL] {
+    private static func scanInitialFiles(at path: URL) -> [URL] {
         do {
-            return try await FileManager.default.contentsOfDirectory(at: path,
+            return try FileManager.default.contentsOfDirectory(at: path,
                                                                      includingPropertiesForKeys: nil,
                                                                      options: [.skipsPackageDescendants, .skipsSubdirectoryDescendants,
                                                                                .skipsHiddenFiles])
@@ -385,7 +224,7 @@ public final class PVGameLibraryUpdatesController: ObservableObject {
 
         await RomDatabase.reloadCache(force: true)
         RomDatabase.reloadFileSystemROMCache()
-        let dbGames: [AnyHashable: PVGame] = await RomDatabase.gamesCache
+        let dbGames: [AnyHashable: PVGame] = RomDatabase.gamesCache
         let dbSystems: [AnyHashable: PVSystem] = RomDatabase.systemCache
         var queueGames = false
 
@@ -425,7 +264,7 @@ public final class PVGameLibraryUpdatesController: ObservableObject {
 
         for system in dbSystems.values {
             ILOG("PVGameLibrary: Scanning \(system.identifier)")
-            let files = await RomDatabase.getFileSystemROMCache(for: system)
+            let files = RomDatabase.getFileSystemROMCache(for: system)
 
             /// Get existing partialPaths for this system (already extracted above)
             let existingPartialPaths = partialPathsBySystem[system.identifier] ?? Set<String>()
@@ -712,8 +551,9 @@ public final class PVGameLibraryUpdatesController: ObservableObject {
     var biosTask: Task<Void, Never>?
     private func setupBIOSObserver() {
         biosTask?.cancel()
-        biosTask = Task(priority: .utility) {
+        biosTask = Task(priority: .utility) { [weak self, biosWatcher] in
             for await newBIOSFiles in biosWatcher.newBIOSFilesSequence {
+                guard let self, !Task.isCancelled else { return }
                 if state == .importing {
                     await processBIOSFiles(newBIOSFiles)
                 }
@@ -735,30 +575,40 @@ public final class PVGameLibraryUpdatesController: ObservableObject {
     }
 }
 
-/// Hud state for the game library updates controller
-extension PVGameLibraryUpdatesController {
-    /// Converter for `ExtractionStatus` to `HudState`
-    @MainActor
-    private static func handleExtractionStatus(_ status: ExtractionStatus) -> HudState {
+/// Project watcher events into values before crossing to the HUD actor. Only
+/// the final file events handled by DirectoryWatcher's extractedFilesStream
+/// can enter the import queue. Archive paths may still be in temporary storage.
+struct ExtractionUpdate: Sendable {
+    let state: HudState
+    let hideAfter: Duration?
+    let importPaths: [URL]?
+
+    init(_ status: ExtractionStatus) {
         switch status {
         case .started(let path), .startedArchive(let path):
-            return .titleAndProgress(title: labelMaker(path), progress: 0)
+            state = .titleAndProgress(title: Self.labelMaker(path), progress: 0)
+            hideAfter = nil
         case .updated(let path), .updatedArchive(let path):
-            return .titleAndProgress(title: labelMaker(path), progress: 0.5)
-        case .completed(_), .completedArchive(_):
-            return .titleAndProgress(title: "Extraction Complete!", progress: 1)
+            state = .titleAndProgress(title: Self.labelMaker(path), progress: 0.5)
+            hideAfter = nil
+        case .completed, .completedArchive:
+            state = .titleAndProgress(title: "Extraction Complete!", progress: 1)
+            hideAfter = .seconds(1)
         case .failed(let error):
-            // For error states, we want to auto-dismiss after a delay
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(3))
-                if !Task.isCancelled {
-                    await AppState.shared.hudCoordinator.updateHUD(.hidden)
-                }
-            }
-            // Return a title-only state for errors to make it more visible
-            return .title("Extraction Failed: \(error.localizedDescription)", subtitle: "Tap to dismiss")
+            state = .title("Extraction Failed: \(error.localizedDescription)", subtitle: "Tap to dismiss")
+            hideAfter = .seconds(3)
         case .idle:
-            return .hidden
+            state = .hidden
+            hideAfter = nil
+        }
+
+        switch status {
+        case .updated(let path):
+            importPaths = [path]
+        case .completed(let paths):
+            importPaths = paths
+        default:
+            importPaths = nil
         }
     }
 
