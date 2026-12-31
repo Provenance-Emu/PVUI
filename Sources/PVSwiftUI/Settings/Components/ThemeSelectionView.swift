@@ -10,6 +10,7 @@ import PVThemes
 import PVSettings
 import Defaults
 import PVUIBase
+import SkinKitWidgets
 #if canImport(FreemiumKit)
 import FreemiumKit
 #endif
@@ -336,6 +337,10 @@ struct ThemeSelectionBackButton: View {
     }
 }
 
+private extension Defaults.Keys {
+    static let savedPalettes = Key<[CustomTheme]>("Provenance.savedPalettes", default: [])
+}
+
 /// View for selecting and applying different theme options
 struct ThemeSelectionView: View {
     /// Theme manager instance for managing app-wide theme state
@@ -343,6 +348,13 @@ struct ThemeSelectionView: View {
     /// Currently selected theme stored in user defaults
     @Default(.theme) private var currentTheme
     @Default(.customTheme) private var customTheme
+    @Default(.savedPalettes) private var savedPalettes
+    @State private var pendingRemoval: CustomTheme?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private func isActive(_ option: ThemeOption) -> Bool {
+        themeManager.settingsConsoleStyle == nil && currentTheme == option
+    }
     /// Environment variable for dismissing the view
     @Environment(\.dismiss) private var dismiss
     /// Current system color scheme (light/dark)
@@ -370,7 +382,7 @@ struct ThemeSelectionView: View {
     private var standardThemesSection: some View {
         ThemeSection(title: "Appearance", titleColor: RetroTheme.retroBlue) {
             ForEach(ThemeOptionsStandard.allCases, id: \.self) { option in
-                let isSelected = (currentTheme == .standard(option))
+                let isSelected = isActive(.standard(option))
 
                 StandardThemeRow(
                     option: option,
@@ -391,7 +403,7 @@ struct ThemeSelectionView: View {
         PaidFeatureView {
             ThemeSection(title: "Color themes", titleColor: RetroTheme.retroPink) {
                 ForEach(CGAThemes.allCases, id: \.self) { cgaTheme in
-                    let isSelected = (currentTheme == .cga(ThemeOptionsCGA(rawValue: cgaTheme.rawValue) ?? .blue))
+                    let isSelected = isActive(.cga(ThemeOptionsCGA(rawValue: cgaTheme.rawValue) ?? .blue))
 
                     CGAThemeRow(
                         cgaTheme: cgaTheme,
@@ -450,7 +462,7 @@ struct ThemeSelectionView: View {
         #else
         ThemeSection(title: "Color themes", titleColor: RetroTheme.retroPink) {
             ForEach(CGAThemes.allCases, id: \.self) { cgaTheme in
-                let isSelected = (currentTheme == .cga(ThemeOptionsCGA(rawValue: cgaTheme.rawValue) ?? .blue))
+                let isSelected = isActive(.cga(ThemeOptionsCGA(rawValue: cgaTheme.rawValue) ?? .blue))
 
                 CGAThemeRow(
                     cgaTheme: cgaTheme,
@@ -470,7 +482,7 @@ struct ThemeSelectionView: View {
         #if canImport(FreemiumKit)
         PaidFeatureView {
             ThemeSection(title: "RetroWave", titleColor: RetroTheme.retroPurple) {
-                let isRetrowaveSelected = (currentTheme == .retrowave)
+                let isRetrowaveSelected = isActive(.retrowave)
                 RetroWaveThemeRow(isSelected: isRetrowaveSelected) {
                     applyRetroWaveTheme()
                 }
@@ -514,7 +526,7 @@ struct ThemeSelectionView: View {
         .freemiumKitColorReset()
         #else
         ThemeSection(title: "RetroWave", titleColor: RetroTheme.retroPurple) {
-            let isRetrowaveSelected = (currentTheme == .retrowave)
+            let isRetrowaveSelected = isActive(.retrowave)
             RetroWaveThemeRow(isSelected: isRetrowaveSelected) {
                 applyRetroWaveTheme()
             }
@@ -528,7 +540,7 @@ struct ThemeSelectionView: View {
                 Button {
                     apply(.console(preset))
                 } label: {
-                    editableThemeLabel(preset.theme, selected: currentTheme == .console(preset))
+                    editableThemeLabel(preset.theme, selected: isActive(.console(preset)))
                 }
             }
         }
@@ -539,7 +551,7 @@ struct ThemeSelectionView: View {
             Button {
                 apply(.custom)
             } label: {
-                editableThemeLabel(customTheme, selected: currentTheme == .custom)
+                editableThemeLabel(customTheme, selected: isActive(.custom), detail: PaletteArchive.detail(for: customTheme, in: savedPalettes))
             }
             #if os(iOS)
             NavigationLink {
@@ -548,9 +560,12 @@ struct ThemeSelectionView: View {
                 Label("Edit Custom Theme", systemImage: "paintpalette")
                     .foregroundStyle(RetroTheme.retroBlue)
             }
-            Menu("Customize a Console Preset", systemImage: "slider.horizontal.3") {
+            Menu("Customize a Preset", systemImage: "slider.horizontal.3") {
+                ForEach(CatalogPalette.allCases) { preset in
+                    Button(preset.theme.name) { presetToEdit = preset.theme }
+                }
                 ForEach(ConsoleThemePreset.allCases) { preset in
-                    Button(preset.theme.name) { presetToEdit = preset }
+                    Button(preset.theme.name) { presetToEdit = preset.theme }
                 }
             }
             .foregroundStyle(RetroTheme.retroBlue)
@@ -558,39 +573,17 @@ struct ThemeSelectionView: View {
         }
     }
 
-    private func editableThemeLabel(_ theme: CustomTheme, selected: Bool) -> some View {
-        HStack(spacing: 12) {
-            ForEach([theme.background, theme.surface, theme.accent].indices, id: \.self) { index in
-                let color = [theme.background, theme.surface, theme.accent][index]
-                Circle()
-                    .fill(Color(color.platformColor))
-                    .frame(width: 16, height: 16)
-                    .overlay { Circle().strokeBorder(.primary.opacity(0.2)) }
-            }
-            .accessibilityHidden(true)
-            Text(theme.name)
-                .foregroundStyle(Color(themeManager.currentPalette.gameLibraryText))
-            Spacer()
-            if selected {
-                Image(systemName: "checkmark")
-                    .foregroundStyle(RetroTheme.retroBlue)
-                    .accessibilityLabel("Selected")
-            }
-        }
-        .padding(.vertical, 8)
-        .contentShape(Rectangle())
-    }
-
     #if os(iOS)
-    @State private var presetToEdit: ConsoleThemePreset?
+    @State private var presetToEdit: CustomTheme?
+    #endif
 
     private func saveCustomTheme(_ theme: CustomTheme) {
+        savedPalettes = PaletteArchive.replacing(customTheme, with: theme, in: savedPalettes)
         customTheme = theme
         AppInterfaceStylePicker.restoreClassic()
         currentTheme = .custom
         ThemeManager.applySavedTheme()
     }
-    #endif
 
     private func apply(_ option: ThemeOption) {
         AppInterfaceStylePicker.restoreClassic()
@@ -605,12 +598,13 @@ struct ThemeSelectionView: View {
     private var contentView: some View {
         VStack(spacing: 20) {
             AppInterfaceStylePicker()
-            // Theme sections
+            paletteCollection
+            customThemeSection
+            savedPaletteSection
             standardThemesSection
             cgaThemesSection
             retroWaveThemeSection
             consolePresetsSection
-            customThemeSection
 
             RetroPalettePreview(palette: themeManager.currentPalette)
                 .frame(maxWidth: .infinity)
@@ -642,10 +636,11 @@ struct ThemeSelectionView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $presetToEdit) { preset in
-            CustomThemeEditor(theme: preset.theme, onSave: saveCustomTheme)
+            CustomThemeEditor(theme: preset, onSave: saveCustomTheme)
         }
         #endif
         #if os(tvOS)
+        .catalogToolbarTitle("Theme", color: Color(themeManager.currentPalette.gameLibraryText))
         .focusSection()
         .onExitCommand { dismiss() }
         #endif
@@ -681,5 +676,101 @@ struct ThemeSelectionView: View {
         currentTheme = .retrowave
         ThemeManager.applySavedTheme()
         dismiss()
+    }
+}
+
+extension ThemeSelectionView {
+    private func editableThemeLabel(_ theme: CustomTheme, selected: Bool, detail: String = "") -> some View {
+        HStack(spacing: 12) {
+            ForEach([theme.background, theme.surface, theme.accent].indices, id: \.self) { index in
+                let color = [theme.background, theme.surface, theme.accent][index]
+                Circle()
+                    .fill(Color(color.platformColor))
+                    .frame(width: 16, height: 16)
+                    .overlay { Circle().strokeBorder(.primary.opacity(0.2)) }
+            }
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(theme.name)
+                if !detail.isEmpty {
+                    Text(verbatim: detail)
+                        .font(.caption)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .foregroundStyle(Color(themeManager.currentPalette.gameLibraryText))
+            Spacer()
+            if selected {
+                Image(systemName: "checkmark")
+                    .foregroundStyle(RetroTheme.retroBlue)
+                    .accessibilityLabel("Selected")
+            }
+        }
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+    }
+
+    private var paletteColumns: [GridItem] {
+        #if os(tvOS)
+        return Array(repeating: GridItem(.flexible(), spacing: 20), count: 3)
+        #else
+        return [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 260 : 185), spacing: 12)]
+        #endif
+    }
+
+    private var paletteCollection: some View {
+        ThemeSection(title: "Color palettes", titleColor: Color(themeManager.currentPalette.defaultTintColor)) {
+            LazyVGrid(columns: paletteColumns, spacing: 12) {
+                ForEach(CatalogPalette.allCases) { preset in
+                    Button {
+                        saveCustomTheme(preset.theme)
+                    } label: {
+                        PaletteCard(theme: preset.theme, selected: isActive(.custom) && preset.theme == customTheme)
+                    }
+                    .catalogButtonStyle()
+                    .accessibilityHint("Apply this palette using Classic controls.")
+                }
+            }
+            Text("Choosing a palette switches to Classic controls. Saved Palettes keeps your last \(PaletteArchive.historyLimit) custom versions.")
+                .font(.footnote)
+                .foregroundStyle(Color(themeManager.currentPalette.gameLibraryText).opacity(0.8))
+        }
+    }
+
+    private var paletteRevisions: [CustomTheme] {
+        savedPalettes + [customTheme]
+    }
+
+    @ViewBuilder
+    private var savedPaletteSection: some View {
+        if !savedPalettes.isEmpty {
+            ThemeSection(title: "Saved Palettes", titleColor: Color(themeManager.currentPalette.defaultTintColor)) {
+                ForEach(savedPalettes, id: \.self) { theme in
+                    let label = PaletteArchive.label(for: theme, in: paletteRevisions)
+                    HStack {
+                        Button { saveCustomTheme(theme) } label: {
+                            editableThemeLabel(theme, selected: false, detail: PaletteArchive.detail(for: theme, in: paletteRevisions))
+                        }
+                        .catalogButtonStyle()
+                        .accessibilityLabel(label)
+                        Button(role: .destructive) { pendingRemoval = theme } label: {
+                            Image(systemName: "trash").frame(minWidth: 44, minHeight: 44)
+                        }
+                        .catalogButtonStyle()
+                        .accessibilityLabel("Delete \(label)")
+                    }
+                    .consoleWidget(.row)
+                }
+            }
+            .confirmationDialog("Remove this saved palette?", isPresented: Binding(
+                get: { pendingRemoval != nil },
+                set: { if !$0 { pendingRemoval = nil } }
+            ), presenting: pendingRemoval) { theme in
+                Button("Delete \(PaletteArchive.label(for: theme, in: paletteRevisions))", role: .destructive) {
+                    savedPalettes.removeAll { $0 == theme }
+                }
+            }
+        }
     }
 }

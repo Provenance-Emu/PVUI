@@ -7,7 +7,8 @@
 
 import SwiftUI
 import PVLibrary
-import Combine
+import Defaults
+import SkinKitWidgets
 import RealmSwift
 import PVPrimitives
 import PVThemes
@@ -17,408 +18,105 @@ import PVUIBase
 
 struct SystemSettingsView: View {
     @ObservedResults(PVSystem.self) private var systems
+    @ObservedResults(PVCore.self, sortDescriptor: RealmSwift.SortDescriptor(keyPath: "projectName")) private var projects
     @State private var searchText = ""
     @Default(.unsupportedCores) private var unsupportedCores
-    #if os(tvOS)
-    @Environment(\.dismiss) private var dismiss
-    #endif
 
-    var isAppStore: Bool = {
-        AppState.shared.isAppStore
-    }()
-
-    var filteredSystems: [PVSystem] {
-        let filteredSystems = systems.filter { system in
-            // Filter cores for this system
-            let validCores = system.cores.filter { core in
-                // Keep core if:
-                // 1. It's not disabled, OR unsupportedCores is true
-                // 2. AND (It's not app store disabled, OR we're not in the app store) — always hard-hidden in App Store builds
-                (!core.disabled || unsupportedCores) &&
-                (!core.appStoreDisabled || !isAppStore)
-            }
-
-            // System is valid if:
-            // 1. It has valid cores (or unsupportedCores is true)
-            // 2. AND (It's not app store disabled, OR we're not in the app store) — always hard-hidden in App Store builds
-            let hasValidCores = !validCores.isEmpty || unsupportedCores
-            let isSystemValid = hasValidCores && (!system.appStoreDisabled || !isAppStore)
-
-            if searchText.isEmpty {
-                return isSystemValid
-            } else {
-                // Additional search criteria
-                let meetsSearchCriteria = system.name.localizedCaseInsensitiveContains(searchText) ||
-                system.manufacturer.localizedCaseInsensitiveContains(searchText) ||
-                system.cores.contains { core in
-                    core.projectName.localizedCaseInsensitiveContains(searchText)
-                } ||
-                (system.BIOSes?.contains { bios in
-                    bios.descriptionText.localizedCaseInsensitiveContains(searchText)
-                } ?? false)
-
-                return isSystemValid && meetsSearchCriteria
+    /// Observe the forward links so a core edit refreshes search, counts and open disclosures together.
+    private func coresBySystem(_ visibility: EmulatorCatalogVisibility) -> [String: [PVCore]] {
+        var index: [String: [PVCore]] = [:]
+        for core in projects where visibility.includes(core) {
+            for system in core.supportedSystems {
+                index[system.identifier, default: []].append(core)
             }
         }
-
-        return filteredSystems.sorted(by: { $0.identifier < $1.identifier })
+        return index
     }
 
-
     var body: some View {
-#if os(tvOS)
-        ZStack {
-            // Retrowave background
-            Color.retroBlack.edgesIgnoringSafeArea(.all)
+        let visibility = EmulatorCatalogVisibility(isAppStore: AppState.shared.isAppStore, unsupportedCores: unsupportedCores)
+        let index = coresBySystem(visibility)
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let results = systems.filter { system in
+            guard !visibility.isAppStore || !system.appStoreDisabled else { return false }
+            let cores = index[system.identifier] ?? []
+            guard !cores.isEmpty || unsupportedCores else { return false }
+            return query.isEmpty || system.name.localizedStandardContains(query) ||
+                system.manufacturer.localizedStandardContains(query) ||
+                cores.contains { $0.projectName.localizedStandardContains(query) } ||
+                system.BIOSes?.contains { $0.descriptionText.localizedStandardContains(query) || $0.expectedFilename.localizedStandardContains(query) } == true
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 
-            // Grid background
-            RetroGrid()
-                .edgesIgnoringSafeArea(.all)
-                .opacity(0.3)
-
-            VStack {
-                // Search field with retrowave styling
-                HStack {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(
-                            LinearGradient(
-                                gradient: Gradient(colors: [.retroPink, .retroPurple]),
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-
-                    TextField("Search systems, cores, or BIOSes", text: $searchText)
-                        .foregroundColor(.retroText)
-                        .padding(10)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(Color.retroBlack.opacity(0.6))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .strokeBorder(RetroPauseChrome.chromeBorder, lineWidth: RetroPauseChrome.panelStrokeLineWidth)
-                                )
-                        )
-                }
-                .padding()
-
-                // Title with retrowave styling
-                Text("SYSTEMS")
-                    .font(.system(size: 32, weight: .bold, design: .rounded))
-                    .foregroundStyle(
-                        LinearGradient(
-                            gradient: Gradient(colors: [.retroPink, .retroPurple, .retroBlue]),
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .padding(.bottom, 20)
-                    .shadow(color: .retroPink.opacity(0.5), radius: 10, x: 0, y: 0)
-
-                // Scrollable list with focus containment to prevent accidental back navigation
-                ScrollView {
-                    LazyVStack(spacing: 20) {
-                        ForEach(filteredSystems) { system in
-                            SystemSection(system: system)
-                        }
-                    }
-                    .padding()
-                    .padding(.bottom, 50) // Extra padding to prevent focus escape at bottom
-                }
-                .focusSection() // Contain focus within this ScrollView
+        EmulatorCatalog(title: "Systems", prompt: "Search systems, cores or BIOS files", searchText: $searchText, resultCount: results.count) {
+            ForEach(results, id: \.identifier) { system in
+                SystemSection(system: system, cores: index[system.identifier] ?? [], visibility: visibility)
             }
         }
-        .onExitCommand {
-            dismiss()
-        }
-        .settingsSubpageTracking()
-#else
-        ZStack {
-            // Retrowave background
-            Color.retroBlack.edgesIgnoringSafeArea(.all)
-
-            // Grid background
-            RetroGrid()
-                .edgesIgnoringSafeArea(.all)
-                .opacity(0.3)
-
-            // Main content
-            ScrollView {
-                VStack(spacing: 16) {
-                    // Search field with retrowave styling
-                    HStack {
-                        Image(systemName: "magnifyingglass")
-                            .foregroundStyle(
-                                LinearGradient(
-                                    gradient: Gradient(colors: [.retroPink, .retroPurple]),
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-
-                        TextField("Search systems, cores, or BIOSes", text: $searchText)
-                            .foregroundColor(.retroText)
-                            .padding(10)
-                    }
-                    .padding(.horizontal)
-                    .padding(.vertical, 8)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12)
-                            .fill(Color.retroBlack.opacity(0.6))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12)
-                                    .strokeBorder(RetroPauseChrome.chromeBorder, lineWidth: RetroPauseChrome.panelStrokeLineWidth)
-                            )
-                    )
-                    .padding(.horizontal)
-                    .padding(.bottom, 16)
-
-                    // Systems list
-                    VStack(spacing: 16) {
-                        ForEach(filteredSystems) { system in
-                            SystemSection(system: system)
-                        }
-                    }
-                    .padding(.horizontal)
-                }
-                .padding(.bottom, 20)
-            }
-        }
-        .tvOSNavigationSupport(title: "Systems")
-        #if !os(tvOS)
-        .navigationTitle("Systems")
-        #endif
-#endif
     }
 }
 
-struct SystemSection: View {
+private struct SystemSection: View {
     let system: PVSystem
-    @ObservedResults(PVCore.self) private var cores
-    @ObservedObject private var themeManager = ThemeManager.shared
-    @State private var isCoresExpanded = false
-    @State private var isBiosesExpanded = false
-    @Default(.unsupportedCores) private var unsupportedCores
+    let cores: [PVCore]
+    let visibility: EmulatorCatalogVisibility
     @Default(.controllerLayoutVariantsBySystem) private var variantsBySystem
 
-    private var isAppStore: Bool { AppState.shared.isAppStore }
-
-    private var supportLevel: CoreSupportLevel {
-        system.coreSupportLevel(isAppStore: isAppStore, unsupportedCores: unsupportedCores)
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            headerView
-            coresSection
-            biosesSection
-            controllerVariantSection
-        }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color.retroBlack.opacity(0.3))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .strokeBorder(
-                            LinearGradient(
-                                gradient: Gradient(colors: [.retroPink.opacity(0.5), .retroBlue.opacity(0.5)]),
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1
-                        )
-                )
-        )
-        .shadow(color: .retroPink.opacity(0.2), radius: 8, x: 0, y: 4)
-    }
-
-    /// System icon, name, game count, and support-level badge
-    private var headerView: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(Color.retroBlack.opacity(0.6))
-                    .frame(width: 48, height: 48)
-                    .overlay(
-                        Circle()
-                            .strokeBorder(RetroPauseChrome.chromeBorder, lineWidth: RetroPauseChrome.panelStrokeLineWidth)
-                    )
-                    .shadow(color: .retroPink.opacity(0.3), radius: 5)
-
-                Image(system.iconName, bundle: PVUIBase.BundleLoader.myBundle)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 30, height: 30)
-                    .foregroundStyle(
-                        LinearGradient(
-                            gradient: Gradient(colors: [.white, .retroBlue.opacity(0.8)]),
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
+        let level = system.coreSupportLevel(isAppStore: visibility.isAppStore, unsupportedCores: visibility.unsupportedCores)
+        CatalogEntry {
+            CatalogSystemIcon(system: system).padding(7)
+        } summary: {
+            Text(system.name).font(.headline)
+            HStack(spacing: 10) {
+                Label(system.games.count == 1 ? "1 game" : "\(system.games.count) games", systemImage: "gamecontroller")
+                Label(cores.count == 1 ? "1 core" : "\(cores.count) cores", systemImage: "cpu")
             }
-
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text(system.name)
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(
-                            LinearGradient(
-                                gradient: Gradient(colors: [.retroPink, .retroPurple]),
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-
-                    if supportLevel != .fullySupported {
-                        CoreSupportLevelBadge(level: supportLevel)
-                    }
-                }
-
-                HStack(spacing: 6) {
-                    Image(systemName: "gamecontroller.fill")
-                        .font(.system(size: 12))
-                        .foregroundColor(.retroBlue)
-
-                    Text("\(system.games.count) Games")
-                        .font(.system(size: 14))
-                        .foregroundColor(.retroText.opacity(0.8))
-                }
-
-                if supportLevel != .fullySupported {
-                    Text(supportLevel.explanation)
-                        .font(.system(size: 11))
-                        .foregroundColor(.retroText.opacity(0.6))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            .font(.subheadline)
+            .opacity(0.8)
+            if level != .fullySupported {
+                Label(level.label, systemImage: level.icon).font(.caption.bold())
             }
-        }
-    }
-
-    /// Expandable cores list
-    private var coresSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button(action: { withAnimation { isCoresExpanded.toggle() } }) {
-                HStack {
-                    Text("CORES")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(
-                            LinearGradient(
-                                gradient: Gradient(colors: [.retroBlue, .retroPurple]),
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-
-                    Spacer()
-
-                    Image(systemName: isCoresExpanded ? "chevron.up" : "chevron.down")
-                        .foregroundStyle(
-                            LinearGradient(
-                                gradient: Gradient(colors: [.retroBlue, .retroPink]),
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .font(.system(size: 12))
-                }
-                .padding(.vertical, 8)
-                .padding(.horizontal, 12)
-                .background(
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.retroBlack.opacity(0.4))
-                )
+        } details: {
+            if level != .fullySupported {
+                Text(level.explanation).font(.footnote)
             }
-            #if os(tvOS)
-            .retroFocusButtonStyle(showBorder: false)
-            #endif
-
-            if isCoresExpanded {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(system.cores.filter { core in
-                        !(AppState.shared.isAppStore && core.appStoreDisabled)
-                    }, id: \.identifier) { core in
-                        HStack(spacing: 8) {
-                            Circle()
-                                .fill(Color.retroBlue.opacity(0.7))
-                                .frame(width: 6, height: 6)
-
-                            if core.isLibretroCore {
-                                LibretroCoreBadge(size: 14)
-                                    .foregroundColor(.retroText.opacity(0.7))
-                            }
-
-                            Text(core.displayName)
-                                .font(.system(size: 14))
-                                .foregroundColor(.retroText.opacity(0.9))
-                        }
-                        .padding(.leading, 12)
-                        .padding(.vertical, 4)
-                    }
-                }
-                .padding(.vertical, 8)
-                .padding(.horizontal, 4)
-                .background(Color.retroBlack.opacity(0.2))
-                .cornerRadius(6)
-                .transition(.opacity)
-            }
-        }
-    }
-
-    /// Expandable BIOSes list
-    @ViewBuilder
-    private var biosesSection: some View {
-        if let bioses = system.BIOSes, !bioses.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Button(action: { withAnimation { isBiosesExpanded.toggle() } }) {
+            if !cores.isEmpty {
+                Text("Emulator cores").font(.subheadline.bold()).consoleSectionLabel()
+                ForEach(cores, id: \.identifier) { core in
                     HStack {
-                        Text("BIOSES")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(
-                                LinearGradient(
-                                    gradient: Gradient(colors: [.retroBlue, .retroPurple]),
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-
-                        Spacer()
-
-                        Image(systemName: isBiosesExpanded ? "chevron.up" : "chevron.down")
-                            .foregroundStyle(
-                                LinearGradient(
-                                    gradient: Gradient(colors: [.retroBlue, .retroPink]),
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
-                            .font(.system(size: 12))
-                    }
-                    .padding(.vertical, 8)
-                    .padding(.horizontal, 12)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(Color.retroBlack.opacity(0.4))
-                    )
-                }
-                #if os(tvOS)
-                .retroFocusButtonStyle(showBorder: false)
-                #endif
-
-                if isBiosesExpanded {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(bioses) { bios in
-                            BIOSRow(bios: bios)
-                                .padding(.horizontal, 4)
-                                .padding(.vertical, 4)
+                        if core.isLibretroCore {
+                            #if os(tvOS)
+                            LibretroCoreBadge(size: 36)
+                            #else
+                            LibretroCoreBadge()
+                            #endif
+                        } else {
+                            Image(systemName: "cpu").accessibilityHidden(true)
+                        }
+                        Text(core.displayName)
+                        if core.disabled {
+                            Text("Disabled").font(.caption.bold())
                         }
                     }
-                    .padding(.vertical, 8)
-                    .padding(.horizontal, 4)
-                    .background(Color.retroBlack.opacity(0.2))
-                    .cornerRadius(6)
-                    .transition(.opacity)
+                    .font(.callout)
+                    #if os(tvOS)
+                    .modifier(CatalogDetailButton(
+                        title: core.displayName,
+                        message: [
+                            core.isLibretroCore ? "Libretro core" : "Native core",
+                            core.projectVersion.isEmpty ? "" : "Version \(core.projectVersion)",
+                            core.projectURL
+                        ].filter { !$0.isEmpty }.joined(separator: "\n")
+                    ))
+                    #endif
+                }
+            }
+            controllerVariantSection
+            if let files = system.BIOSes, !files.isEmpty {
+                Text("BIOS files").font(.subheadline.bold()).consoleSectionLabel()
+                ForEach(files) { bios in
+                    Divider()
+                    BIOSRow(bios: bios)
                 }
             }
         }
@@ -463,47 +161,55 @@ struct BIOSRow: View {
     @State private var biosStatus: BIOSStatus?
     @State private var showCopiedAlert = false
 
-    /// A matched BIOS has nothing to copy, so a press on its row does nothing.
+    /// Offer the expected checksum only when the BIOS needs attention.
     private var isMatched: Bool {
         if case .match = biosStatus?.state { return true }
         return false
     }
 
+    #if os(tvOS)
+    /// Keep the alert from inserting a hyphen into a long hexadecimal value.
+    private var checksumLines: String {
+        let checksum = bios.expectedMD5.uppercased()
+        guard checksum.count == 32 else { return checksum }
+        return "\(checksum.prefix(16))\n\(checksum.suffix(16))"
+    }
+    #endif
+
     var body: some View {
-        HStack(spacing: 12) {
-            // Status indicator circle
-            Circle()
-                .fill(statusColor(for: biosStatus))
-                .frame(width: 12, height: 12)
-
-            VStack(alignment: .leading) {
-                Text(bios.descriptionText)
-                Text("\(bios.expectedMD5.uppercased()) : \(bios.expectedSize) bytes")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-
-            Spacer()
-
+        VStack(alignment: .leading, spacing: 6) {
+            Text(bios.descriptionText).font(.callout.bold())
+            Text(bios.expectedFilename).font(.footnote.monospaced())
             if let status = biosStatus {
-                statusIndicator(for: status)
+                statusIndicator(for: status).font(.footnote.weight(.medium))
+            } else {
+                Text("Checking…").font(.footnote)
             }
-        }
-        .padding(.leading, 4) // Add padding for the circle
-        .contentShape(Rectangle()) // Makes entire row tappable
-#if !os(tvOS)
-        .onTapGesture {
-            if case .match = biosStatus?.state {
-                return // Don't do anything for matched BIOSes
+            #if !os(tvOS)
+            Text("\(bios.expectedSize) bytes").font(.caption)
+            Text(bios.expectedMD5.uppercased()).font(.caption.monospaced())
+                .fixedSize(horizontal: false, vertical: true)
+            #endif
+            #if os(iOS) || os(visionOS)
+            if biosStatus != nil, !isMatched {
+                Button {
+                    UIPasteboard.general.string = bios.expectedMD5.uppercased()
+                    showCopiedAlert = true
+                } label: {
+                    Label("Copy MD5", systemImage: "doc.on.doc")
+                        .font(.footnote.bold()).frame(minHeight: 44).consoleToolLabel()
+                }
+                .controllerButtonStyle(.plain)
             }
-            UIPasteboard.general.string = bios.expectedMD5.uppercased()
-            showCopiedAlert = true
+            #endif
         }
-        .controllerFocusable(isEnabled: !isMatched) {
-            UIPasteboard.general.string = bios.expectedMD5.uppercased()
-            showCopiedAlert = true
-        }
-#endif
+        #if os(tvOS)
+        .modifier(CatalogDetailButton(
+            title: bios.descriptionText,
+            message: "\(bios.expectedFilename)\n\(bios.expectedSize) bytes\n\nMD5\n\(checksumLines)",
+            hint: "Show the expected file size and MD5 checksum"
+        ))
+        #endif
         .task {
             biosStatus = (bios as BIOSStatusProvider).status
         }
@@ -515,55 +221,17 @@ struct BIOSRow: View {
         }
     }
 
-    private func statusColor(for status: BIOSStatus?) -> Color {
-        guard let status = status else { return .gray }
-
-        switch status.state {
-        case .match:
-            return .green
-        case .missing:
-            return status.required ? .red : .yellow
-        case .mismatch:
-            return .orange
-        }
-    }
-
     @ViewBuilder
     private func statusIndicator(for status: BIOSStatus) -> some View {
         switch status.state {
         case .match:
-            Image(systemName: "checkmark")
+            Label("Verified", systemImage: "checkmark.circle.fill")
         case .missing:
-            EmptyView()
+            Label(status.required ? "Required file missing" : "Optional file missing",
+                  systemImage: status.required ? "exclamationmark.triangle.fill" : "minus.circle")
         case let .mismatch(mismatches):
+            Label("Mismatch", systemImage: "exclamationmark.circle.fill")
             Text(mismatches.map { $0.description }.joined(separator: ", "))
-                .font(.caption)
-                .foregroundColor(.red)
         }
-    }
-}
-
-/// A small badge indicating a system's core support level.
-struct CoreSupportLevelBadge: View {
-    let level: CoreSupportLevel
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: level.icon)
-                .font(.system(size: 10, weight: .bold))
-            Text(level.label)
-                .font(.system(size: 10, weight: .semibold))
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .background(
-            Capsule()
-                .fill(level.badgeColor.opacity(0.2))
-                .overlay(
-                    Capsule()
-                        .strokeBorder(level.badgeColor.opacity(0.6), lineWidth: 1)
-                )
-        )
-        .foregroundColor(level.badgeColor)
     }
 }
