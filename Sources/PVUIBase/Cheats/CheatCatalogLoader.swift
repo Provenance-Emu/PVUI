@@ -100,11 +100,12 @@ final class CheatCatalogLoader {
 
     init(
         query: CheatCatalogQuery,
-        cache: CheatCatalogSessionCache = .shared,
+        cache: CheatCatalogSessionCache? = nil,
         searchBundled: @escaping BundledSearch = CheatCatalogLoader.defaultBundledSearch,
         searchOnline: @escaping OnlineSearch = CheatCatalogLoader.defaultOnlineSearch
     ) {
         self.query = query
+        let cache = cache ?? CheatCatalogSessionCache.shared
         self.cache = cache
         self.searchBundled = searchBundled
         self.searchOnline = searchOnline

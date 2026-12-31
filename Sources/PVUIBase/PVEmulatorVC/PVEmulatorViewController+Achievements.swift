@@ -243,10 +243,11 @@ public extension PVEmulatorViewController {
                 return
             }
 
-            ILOG("RetroAchievements: session started for game \(manager.currentGameId ?? -1) using hash \(winningHash), \(response.unlocks?.count ?? 0) existing unlocks.")
+            let sessionGameID = await manager.currentGameId ?? -1
+            ILOG("RetroAchievements: session started for game \(sessionGameID) using hash \(winningHash), \(response.unlocks?.count ?? 0) existing unlocks.")
             // [CHEEVOS-DIAG] Mirror the success line under our diagnostic prefix so the tester
             // can grep [CHEEVOS-DIAG] alone and still see the winning hash + game id + unlocks.
-            ILOG("[CHEEVOS-DIAG] startSession SUCCESS gameId=\(manager.currentGameId ?? -1) winningHash=\(winningHash) existingUnlocks=\(response.unlocks?.count ?? 0)")
+            ILOG("[CHEEVOS-DIAG] startSession SUCCESS gameId=\(sessionGameID) winningHash=\(winningHash) existingUnlocks=\(response.unlocks?.count ?? 0)")
 
             // Post a status toast so the user sees the same "found match" feedback
             // the RA full-wrapper publishes via its native message system.

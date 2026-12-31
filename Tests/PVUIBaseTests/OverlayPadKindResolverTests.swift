@@ -25,7 +25,7 @@ struct OverlayPadKindResolverTests {
         var currentControllerLayoutVariantID: String? { reported }
     }
 
-    private static let md5 = "0123456789abcdef"
+    nonisolated private static let md5 = "0123456789abcdef"
 
     private func subtype(_ system: SystemIdentifier, _ provider: VariantProvider?,
                          md5: String = Self.md5) -> String {

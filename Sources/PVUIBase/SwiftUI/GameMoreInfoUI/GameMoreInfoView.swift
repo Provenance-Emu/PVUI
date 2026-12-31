@@ -15,6 +15,7 @@ import SafariServices
 import Combine
 
 /// Protocol for observing artwork changes
+@MainActor
 protocol ArtworkObservable: AnyObject {
     var frontArtwork: UIImage? { get }
     var backArtwork: UIImage? { get }
@@ -188,6 +189,7 @@ private struct StarButtonStyle: ButtonStyle {
     }
 }
 
+@MainActor
 class GameMoreInfoViewModel: ObservableObject {
     @Published private var driver: any GameLibraryDriver
     private let gameId: String
@@ -1178,6 +1180,7 @@ struct GameMoreInfoView: View {
 }
 
 // MARK: - Paged Game Info View Model
+@MainActor
 public class PagedGameMoreInfoViewModel: ObservableObject {
     @Published var currentIndex: Int = 0
     @Published var showingWebView: Bool = false
@@ -1395,10 +1398,13 @@ public struct PagedGameMoreInfoView: View {
 
     /// Save artwork for a game
     private func saveArtwork(image: UIImage, forGame game: PVGame) {
+        guard !game.isInvalidated else { return }
+        let title = game.title
+        let md5 = game.md5Hash
+        let gameID = game.id
         Task {
             do {
                 let uniqueID = UUID().uuidString
-                let md5: String = game.md5Hash ?? ""
                 let key = "artwork_\(md5)_\(uniqueID)"
 
                 // Write image to disk asynchronously
@@ -1406,25 +1412,20 @@ public struct PagedGameMoreInfoView: View {
                     try PVMediaCache.writeImage(toDisk: image, withKey: key)
                 }.value
 
-                // Update Realm on main thread
-                try await RomDatabase.sharedInstance.asyncWriteTransaction {
-                    if let thawedGame = game.thaw() {
-                        thawedGame.customArtworkURL = key
-                    }
-                }
+                try await LibraryGameWrite.artwork(key).commit(md5: md5)
 
                 await MainActor.run {
                     // Post notification to trigger UI updates
                     NotificationCenter.default.post(name: .gameLibraryDidUpdate, object: nil)
 
                     // Clear the ArtworkLoader cache for this game to force reload
-                    ArtworkLoader.shared.cancelLoading(for: game.id)
+                    ArtworkLoader.shared.cancelLoading(for: gameID)
 
                     // Update the cache with the new image
                     //                    PVMediaCache.shareInstance().setImage(image, forKey: key)
 
                     // Show success message
-                    viewModel.rootDelegate?.showMessage("Artwork has been saved for \(game.title).", title: "Artwork Saved")
+                    viewModel.rootDelegate?.showMessage("Artwork has been saved for \(title).", title: "Artwork Saved")
 
                     // Reset state variables
                     gameToUpdateCover = nil

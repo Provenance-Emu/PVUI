@@ -17,6 +17,7 @@ import PVLogging
 
 /// Manages the JIT onboarding flow, determining when to show the education screen
 @available(iOS 14.0, tvOS 14.0, *)
+@MainActor
 public final class JITOnboardingManager: ObservableObject {
     public static let shared = JITOnboardingManager()
 

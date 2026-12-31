@@ -728,7 +728,7 @@ public class UnifiedCloudSyncViewModel: ObservableObject {
                 counts.append((directories: syncer.directories, pending: pending))
             }
             let items = CloudSyncPendingBreakdown.items(from: counts)
-            await MainActor.run { self?.pendingByType = items }
+            await MainActor.run { [weak self] in self?.pendingByType = items }
         }
     }
 
@@ -1050,7 +1050,7 @@ public class UnifiedCloudSyncViewModel: ObservableObject {
             }
         }
 
-        await MainActor.run {
+        await MainActor.run { [localFileResults] in
             self.localFiles = localFileResults
         }
     }
@@ -1107,7 +1107,7 @@ public class UnifiedCloudSyncViewModel: ObservableObject {
             }
         }
 
-        await MainActor.run {
+        await MainActor.run { [iCloudFileResults] in
             self.iCloudFiles = iCloudFileResults
         }
     }
@@ -1350,7 +1350,7 @@ public class UnifiedCloudSyncViewModel: ObservableObject {
             DLOG(message)
         }
 
-        await MainActor.run {
+        await MainActor.run { [diagnostics] in
             self.iCloudDiagnostics = diagnostics
         }
     }
@@ -1381,7 +1381,7 @@ public class UnifiedCloudSyncViewModel: ObservableObject {
 
         DLOG(entitlementInfo)
 
-        await MainActor.run {
+        await MainActor.run { [entitlementInfo] in
             self.entitlementInfo = entitlementInfo
         }
     }
@@ -1412,7 +1412,7 @@ public class UnifiedCloudSyncViewModel: ObservableObject {
 
         DLOG(infoPlistInfo)
 
-        await MainActor.run {
+        await MainActor.run { [infoPlistInfo] in
             self.infoPlistInfo = infoPlistInfo
         }
     }
@@ -1444,7 +1444,7 @@ public class UnifiedCloudSyncViewModel: ObservableObject {
             containerInfo += "  - Permission Check Error: \(error.localizedDescription)\n"
         }
 
-        await MainActor.run {
+        await MainActor.run { [containerInfo] in
             self.containerInfo = containerInfo
         }
     }

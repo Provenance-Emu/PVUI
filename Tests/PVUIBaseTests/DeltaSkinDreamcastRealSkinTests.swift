@@ -43,7 +43,7 @@ struct DeltaSkinDreamcastRealSkinTests {
     /// Frontend tokens the input handler intercepts before any core dispatch.
     private static let frontendTokens: Set<String> = ["quickSave", "quickLoad", "menu", "toggleFastForward"]
 
-    static let fixtures: [Fixture] = [
+    nonisolated static let fixtures: [Fixture] = [
         Fixture(
             name: "Dreamsicle (Manic)",
             gameTypeIdentifier: "public.aoshuang.game.dc",

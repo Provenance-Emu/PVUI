@@ -133,7 +133,10 @@ public extension GameSharingViewController where Self: UIViewController {
         }
         
         // Check for and add battery saves
-        if FileManager.default.fileExists(atPath: game.batterSavesPath.path), let batterySaves = try? await FileManager.default.contentsOfDirectory(at: game.batterSavesPath, includingPropertiesForKeys: nil, options: .skipsHiddenFiles), !batterySaves.isEmpty {
+        if FileManager.default.fileExists(atPath: game.batterSavesPath.path),
+           let batterySaves = try? FileManager.default.contentsOfDirectory(
+               at: game.batterSavesPath, includingPropertiesForKeys: nil, options: .skipsHiddenFiles
+           ), !batterySaves.isEmpty {
             ILOG("Adding \(batterySaves.count) battery saves to zip")
             files.append(contentsOf: batterySaves)
         }
@@ -141,15 +144,18 @@ public extension GameSharingViewController where Self: UIViewController {
         let zipPath = tempDirURL.appendingPathComponent("\(game.title)-\(game.system?.shortNameAlt ?? game.system?.shortName ?? "Unknown").zip", isDirectory: false)
         let paths: [String] = files.map { $0.path }
         
-        Task { @MainActor in
-            
+        Task { @MainActor [weak self] in
+            guard let self else {
+                deleteTempDir()
+                return
+            }
             let hud = ProgressHUDPresenter.showThemed(
                 in: view,
                 title: "Creating ZIP",
                 detail: "Please be patient, this could take a while…",
                 blocksInteraction: false
             )
-            DispatchQueue.global(qos: .background).async {
+            DispatchQueue.global(qos: .background).async { [weak self] in
                 let success: Bool
                 do {
                     try ArchiveManager.shared.createZipArchive(at: zipPath, withFiles: paths)
@@ -160,9 +166,11 @@ public extension GameSharingViewController where Self: UIViewController {
                 }
 
                 DispatchQueue.main.async { [weak self] in
-                    guard let `self` = self else { return }
-
                     hud.hide(animated: true, afterDelay: 0.1)
+                    guard let self else {
+                        deleteTempDir()
+                        return
+                    }
                     guard success else {
                         deleteTempDir()
                         ELOG("Failed to zip of game files")

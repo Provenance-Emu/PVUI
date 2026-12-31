@@ -789,14 +789,18 @@ open class DeltaSkinInputHandler: ObservableObject {
 
         // Start a timer for long press detection (for very fast mode)
         longPressTimer?.invalidate()
-        longPressTimer = Timer.scheduledTimer(withTimeInterval: 0.75, repeats: false) { [weak self] _ in
-            guard let self = self, let core = self.emulatorCore else { return }
+        let applyLongPress: @MainActor @Sendable () -> Void = { [weak self] in
+            guard let core = self?.emulatorCore else { return }
 
             // If still in fast mode after the timer, switch to very fast
             if core.gameSpeed == .fast {
                 DLOG("Long press detected, setting game speed to very fast")
                 core.gameSpeed = .veryFast
             }
+        }
+        // This timer is scheduled on the main run loop by the main-actor input handler.
+        longPressTimer = Timer.scheduledTimer(withTimeInterval: 0.75, repeats: false) { _ in
+            MainActor.assumeIsolated { applyLongPress() }
         }
     }
 
@@ -876,14 +880,18 @@ open class DeltaSkinInputHandler: ObservableObject {
 
         // Start a timer for long press detection (for very slow mode)
         longPressTimer?.invalidate()
-        longPressTimer = Timer.scheduledTimer(withTimeInterval: 0.75, repeats: false) { [weak self] _ in
-            guard let self = self, let core = self.emulatorCore else { return }
+        let applyLongPress: @MainActor @Sendable () -> Void = { [weak self] in
+            guard let core = self?.emulatorCore else { return }
 
             // If still in slow mode after the timer, switch to very slow
             if core.gameSpeed == .slow {
                 DLOG("Long press detected, setting game speed to very slow")
                 core.gameSpeed = .verySlow
             }
+        }
+        // This timer is scheduled on the main run loop by the main-actor input handler.
+        longPressTimer = Timer.scheduledTimer(withTimeInterval: 0.75, repeats: false) { _ in
+            MainActor.assumeIsolated { applyLongPress() }
         }
     }
 

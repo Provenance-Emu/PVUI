@@ -93,7 +93,7 @@ public final class RetroSaveStatesStore: ObservableObject {
         }
 
         let items = await fetchSaveStates(
-            predicate: NSPredicate(format: "game.systemIdentifier == %@", systemID),
+            predicate: { NSPredicate(format: "game.systemIdentifier == %@", systemID) },
             limit: limit,
             deduplicateAutosaves: dedup
         )
@@ -130,7 +130,7 @@ public final class RetroSaveStatesStore: ObservableObject {
     @discardableResult
     public func loadAll(forSystemID systemID: String) async -> [RetroSaveStateItem] {
         let items = await fetchSaveStates(
-            predicate: NSPredicate(format: "game.systemIdentifier == %@", systemID),
+            predicate: { NSPredicate(format: "game.systemIdentifier == %@", systemID) },
             limit: nil
         )
 
@@ -145,7 +145,7 @@ public final class RetroSaveStatesStore: ObservableObject {
     @discardableResult
     public func loadAll(forGameID gameID: String) async -> [RetroSaveStateItem] {
         let items = await fetchSaveStates(
-            predicate: NSPredicate(format: "game.id == %@", gameID),
+            predicate: { NSPredicate(format: "game.id == %@", gameID) },
             limit: nil
         )
 
@@ -160,7 +160,7 @@ public final class RetroSaveStatesStore: ObservableObject {
     /// Respects the `showAutoSavesInRecents` preference — deduplicates by default.
     @discardableResult
     public func loadAllRecent(limit: Int = 50) async -> [RetroSaveStateItem] {
-        let predicate = NSPredicate(format: "game != nil && game.system != nil")
+        let predicate: @Sendable () -> NSPredicate = { NSPredicate(format: "game != nil && game.system != nil") }
         let dedup = !Defaults[.showAutoSavesInRecents]
         return await fetchSaveStates(predicate: predicate, limit: limit, deduplicateAutosaves: dedup)
     }
@@ -169,7 +169,7 @@ public final class RetroSaveStatesStore: ObservableObject {
     /// Prefer this over ``loadAllRecent(limit:)`` when the full library is needed.
     @discardableResult
     public func loadAll() async -> [RetroSaveStateItem] {
-        await fetchSaveStates(predicate: NSPredicate(value: true), limit: nil)
+        await fetchSaveStates(predicate: { NSPredicate(value: true) }, limit: nil)
     }
 
     /// Loads recent save states filtered by multiple system IDs.
@@ -179,7 +179,7 @@ public final class RetroSaveStatesStore: ObservableObject {
         guard !systemIDs.isEmpty else {
             return await loadAllRecent(limit: limit)
         }
-        let predicate = NSPredicate(format: "game != nil && game.system != nil && game.systemIdentifier IN %@", Array(systemIDs))
+        let predicate: @Sendable () -> NSPredicate = { NSPredicate(format: "game != nil && game.system != nil && game.systemIdentifier IN %@", Array(systemIDs)) }
         let dedup = !Defaults[.showAutoSavesInRecents]
         return await fetchSaveStates(predicate: predicate, limit: limit, deduplicateAutosaves: dedup)
     }
@@ -237,21 +237,16 @@ public final class RetroSaveStatesStore: ObservableObject {
 
         guard let url = item.imageURL else { return nil }
 
-        return await withCheckedContinuation { continuation in
-            workQueue.async { [weak self] in
-                guard let self else {
-                    continuation.resume(returning: nil)
-                    return
-                }
-                let localURL = self.ensureLocalAvailability(for: url)
-                let scale = UIScreen.main.scale
-                let downsampled = localURL.flatMap { self.downsampleImage(at: $0, to: targetSize, scale: scale) }
-                if let downsampled {
-                    self.imageCache.setImage(downsampled, forKey: cacheKey)
-                }
+        let scale = await MainActor.run { UIScreen.main.scale }
+        let image: UIImage? = await withCheckedContinuation { continuation in
+            workQueue.async {
+                let localURL = Self.ensureLocalAvailability(for: url)
+                let downsampled = localURL.flatMap { Self.downsampleImage(at: $0, to: targetSize, scale: scale) }
                 continuation.resume(returning: downsampled)
             }
         }
+        if let image { imageCache.setImage(image, forKey: cacheKey) }
+        return image
     }
 
     /// Loads a page of save states using cursor-based (offset) pagination.
@@ -264,7 +259,7 @@ public final class RetroSaveStatesStore: ObservableObject {
     ///            has reached the end of the data set.
     @discardableResult
     public func loadPage(offset: Int, pageSize: Int, ascending: Bool = false) async -> [RetroSaveStateItem] {
-        await fetchSaveStates(predicate: NSPredicate(value: true), offset: offset, limit: pageSize, ascending: ascending)
+        await fetchSaveStates(predicate: { NSPredicate(value: true) }, offset: offset, limit: pageSize, ascending: ascending)
     }
 
     /// Returns the total number of save states (used to detect end-of-data).
@@ -285,16 +280,22 @@ public final class RetroSaveStatesStore: ObservableObject {
 
     /// Fetches save states matching `predicate`, sorted newest-first by default.
     /// - Parameters:
-    ///   - predicate: Realm filter predicate.
+    ///   - predicate: Constructs a Realm filter on the queue that reads it.
     ///   - limit: Maximum number of results to return; `nil` fetches all (used by full management UI).
     ///   - deduplicateAutosaves: When `true`, only the most-recent autosave per game is included;
     ///     all manual saves are always included. Defaults to `false` so the full save management
     ///     UI remains unfiltered.
-    private func fetchSaveStates(predicate: NSPredicate, limit: Int?, deduplicateAutosaves: Bool = false) async -> [RetroSaveStateItem] {
+    private func fetchSaveStates(predicate: @escaping @Sendable () -> NSPredicate, limit: Int?, deduplicateAutosaves: Bool = false) async -> [RetroSaveStateItem] {
         await fetchSaveStates(predicate: predicate, offset: 0, limit: limit, ascending: false, deduplicateAutosaves: deduplicateAutosaves)
     }
 
-    private func fetchSaveStates(predicate: NSPredicate, offset: Int, limit: Int?, ascending: Bool = false, deduplicateAutosaves: Bool = false) async -> [RetroSaveStateItem] {
+    private func fetchSaveStates(
+        predicate: @escaping @Sendable () -> NSPredicate,
+        offset: Int,
+        limit: Int?,
+        ascending: Bool = false,
+        deduplicateAutosaves: Bool = false
+    ) async -> [RetroSaveStateItem] {
         await withCheckedContinuation { continuation in
             workQueue.async {
                 let validatedOffset = max(0, offset)
@@ -306,12 +307,12 @@ public final class RetroSaveStatesStore: ObservableObject {
                 do {
                     let realm = try Realm()
                     let results = realm.objects(PVSaveState.self)
-                        .filter(predicate)
+                        .filter(predicate())
                         .sorted(byKeyPath: #keyPath(PVSaveState.date), ascending: ascending)
 
                     // Fast-path: no offset and no limit — materialise the whole set cheaply.
                     if validatedOffset == 0 && limit == nil && !deduplicateAutosaves {
-                        let items = Array(results).compactMap { self.mapSaveState($0) }
+                        let items = Array(results).compactMap { Self.mapSaveState($0) }
                         continuation.resume(returning: items)
                         return
                     }
@@ -346,12 +347,12 @@ public final class RetroSaveStatesStore: ObservableObject {
                                     return nil
                                 }
                             }
-                            return self.mapSaveState(state)
+                            return Self.mapSaveState(state)
                         }
                         items = limit.map { Array(deduped.prefix($0)) } ?? deduped
                     } else {
                         items = collection.compactMap { state in
-                            self.mapSaveState(state)
+                            Self.mapSaveState(state)
                         }
                     }
                     continuation.resume(returning: items)
@@ -363,7 +364,7 @@ public final class RetroSaveStatesStore: ObservableObject {
         }
     }
 
-    private func mapSaveState(_ state: PVSaveState) -> RetroSaveStateItem {
+    private static func mapSaveState(_ state: PVSaveState) -> RetroSaveStateItem {
         let systemId = state.game.systemIdentifier
         let systemName = state.game.system?.name ?? state.game.systemIdentifier
         let coreName = state.core?.projectName ?? state.core?.identifier ?? ""
@@ -388,12 +389,12 @@ public final class RetroSaveStatesStore: ObservableObject {
 
     /// Delegates to the shared `ArtworkDownsampler` so there is exactly one
     /// decode-time downsampling implementation in the app.
-    private func downsampleImage(at url: URL, to pointSize: CGSize, scale: CGFloat) -> UIImage? {
+    private static func downsampleImage(at url: URL, to pointSize: CGSize, scale: CGFloat) -> UIImage? {
         ArtworkDownsampler.image(atPath: url.path, fitting: pointSize, scale: scale)
     }
 
     /// Ensure the file exists locally; if it's a ubiquitous item, trigger download.
-    private func ensureLocalAvailability(for url: URL) -> URL? {
+    private static func ensureLocalAvailability(for url: URL) -> URL? {
         let fm = FileManager.default
         var isDirectory: ObjCBool = false
         if fm.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue {

@@ -204,7 +204,7 @@ import PVSettings
         // Transfer the callback to the delegate; clear it so it isn't re-used
         previewDelegate.onFinished = onPreviewDismissed
         onPreviewDismissed = nil
-        await presenter.present(previewVC, animated: true)
+        presenter.present(previewVC, animated: true)
         ILOG("[Recording] Preview controller presented")
 
         #elseif os(tvOS)
@@ -243,16 +243,19 @@ import PVSettings
 
 #if os(iOS)
 extension PVRecordingManager {
+    @MainActor
     private final class PreviewDelegate: NSObject, RPPreviewViewControllerDelegate {
         /// Called on the main actor after the preview sheet is dismissed.
         var onFinished: (() -> Void)?
 
-        func previewControllerDidFinish(_ previewController: RPPreviewViewController) {
-            previewController.dismiss(animated: true) { [weak self] in
-                ILOG("[Recording] Preview controller dismissed")
-                let action = self?.onFinished
-                self?.onFinished = nil
-                action?()
+        nonisolated func previewControllerDidFinish(_ previewController: RPPreviewViewController) {
+            Task { @MainActor [weak self] in
+                previewController.dismiss(animated: true) { [weak self] in
+                    ILOG("[Recording] Preview controller dismissed")
+                    let action = self?.onFinished
+                    self?.onFinished = nil
+                    action?()
+                }
             }
         }
     }

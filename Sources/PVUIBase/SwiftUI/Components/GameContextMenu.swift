@@ -131,7 +131,7 @@ private struct GameContextMenuItems: View {
         // hasBatterySaves is computed asynchronously in .task to avoid calling
         // Paths.batterySavesPath on the main thread (it may block on iCloud-backed storage).
         _hasBatterySaves = State(initialValue: false)
-        _hasCloudRecord = State(initialValue: game.cloudRecordID != nil)
+        _hasCloudRecord = State(initialValue: game.cloudRecordID?.isEmpty == false)
         _isDownloaded = State(initialValue: game.isDownloaded)
     }
 
@@ -462,25 +462,30 @@ private struct GameContextMenuItems: View {
 
     // Move heavy operations to background tasks
     private func toggleFavorite() {
-        Task {
-            try RomDatabase.sharedInstance.asyncWriteTransaction {
-                if let thawedGame = game.thaw() {
-                    thawedGame.isFavorite.toggle()
-                }
-            }
+        guard !game.isInvalidated else { return }
+        let md5 = game.md5Hash
+        Task { @MainActor in
+            do {
+                try await LibraryGameWrite.toggleFavorite.commit(md5: md5)
 #if canImport(PVAppIntents)
-            await MainActor.run {
+                // The background writer can finish before the next main run loop refresh.
+                RomDatabase.sharedInstance.realm.refresh()
                 WidgetDataWriter.shared.writeFromRealm()
-            }
 #endif
+            } catch {
+                ELOG("Could not update favorite: \(error.localizedDescription)")
+                rootDelegate?.showMessage(error.localizedDescription, title: "Couldn’t Update Favorite")
+            }
         }
     }
 
     private func saveArtwork(image: UIImage, forGame game: PVGame) {
+        guard !game.isInvalidated else { return }
+        let title = game.title
+        let md5 = game.md5Hash
         Task {
             do {
                 let uniqueID = UUID().uuidString
-                let md5: String = game.md5Hash ?? ""
                 let key = "artwork_\(md5)_\(uniqueID)"
 
                 // Write image to disk asynchronously
@@ -488,15 +493,10 @@ private struct GameContextMenuItems: View {
                     try PVMediaCache.writeImage(toDisk: image, withKey: key)
                 }.value
 
-                // Update Realm on main thread
-                try await RomDatabase.sharedInstance.asyncWriteTransaction {
-                    if let thawedGame = game.thaw() {
-                        thawedGame.customArtworkURL = key
-                    }
-                }
+                try await LibraryGameWrite.artwork(key).commit(md5: md5)
 
                 await MainActor.run {
-                    rootDelegate?.showMessage("Artwork has been saved for \(game.title).", title: "Artwork Saved")
+                    rootDelegate?.showMessage("Artwork has been saved for \(title).", title: "Artwork Saved")
                 }
             } catch {
                 await MainActor.run {
@@ -514,35 +514,26 @@ extension GameContextMenuItems {
         Task {
             guard !game.isInvalidated else { return }
             let fileURL = game.file?.url
+            let title = game.title
 
             do {
-                if let url = fileURL, FileManager.default.fileExists(atPath: url.path) {
-                    try FileManager.default.removeItem(at: url)
-                }
-
-                // Update Realm to mark as not downloaded and clear PVFile reference
-                try await RomDatabase.sharedInstance.asyncWriteTransaction {
-                    if let thawed = game.thaw() {
-                        thawed.isDownloaded = false
-                        thawed.file = nil
-                    }
-                }
+                try await LibraryGameWrite.offload(fileURL).commit(md5: game.md5Hash)
 
                 await MainActor.run {
                     // Update local state so the menu reflects the new status if reopened
                     self.isDownloaded = false
-                    rootDelegate?.showMessage("Offloaded \(game.title) from this device. You can re-download it from Cloud later.", title: "Offloaded")
+                    rootDelegate?.showMessage("Offloaded \(title) from this device. You can re-download it from Cloud later.", title: "Offloaded")
                 }
             } catch {
                 await MainActor.run {
-                    rootDelegate?.showMessage("Failed to offload \(game.title): \(error.localizedDescription)", title: "Error")
+                    rootDelegate?.showMessage("Failed to offload \(title): \(error.localizedDescription)", title: "Error")
                 }
             }
         }
     }
     /// Download a game from CloudKit with progress tracking UI
     func downloadGameFromCloud() {
-        guard !game.isInvalidated, let recordID = game.cloudRecordID else { return }
+        guard !game.isInvalidated, let recordID = game.cloudRecordID, !recordID.isEmpty else { return }
 
         let gameTitle = game.title
         let gameMD5 = game.md5Hash

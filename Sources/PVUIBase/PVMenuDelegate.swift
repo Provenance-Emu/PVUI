@@ -8,6 +8,7 @@
 import UIKit
 import SwiftUI
 
+@MainActor
 public protocol PVMenuDelegate: AnyObject {
     func didTapImports()
     func didTapSettings()

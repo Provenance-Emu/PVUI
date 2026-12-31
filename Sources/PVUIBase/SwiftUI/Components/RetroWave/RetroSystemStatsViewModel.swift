@@ -78,7 +78,7 @@ public final class RetroSystemStatsViewModel: ObservableObject {
 
         // Start timer for system stats updates on common run loop mode
         let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
-            self?.updateSystemStats()
+            MainActor.assumeIsolated { self?.updateSystemStats() }
         }
         RunLoop.main.add(timer, forMode: .common)
         updateTimer = timer

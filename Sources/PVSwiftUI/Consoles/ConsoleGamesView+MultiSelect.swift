@@ -111,7 +111,7 @@ extension ConsoleGamesView {
         Color.clear
             .frame(width: 0, height: 0)
             .allowsHitTesting(false)
-            .onChange(of: gamesViewModel.isMultiSelectMode) { isActive in
+            .onChange(of: gamesViewModel.isMultiSelectMode) { [weak gamesViewModel] isActive in
                 let state = MultiSelectToolbarState.shared
                 if isActive {
                     state.activate()
@@ -194,7 +194,7 @@ extension ConsoleGamesView {
         var hasDownloadable = false
         for md5 in gamesViewModel.selectedGameMD5s {
             guard let game = selectedGame(md5: md5, in: realm) else { continue }
-            if game.cloudRecordID != nil {
+            if game.cloudRecordID?.isEmpty == false {
                 if game.isDownloaded { hasOffloadable = true }
                 else { hasDownloadable = true }
             }
@@ -419,22 +419,15 @@ extension ConsoleGamesView {
 
             for md5 in selectedMD5s {
                 guard let game = selectedGame(md5: md5, in: realm) else { continue }
-                guard game.cloudRecordID != nil, game.isDownloaded else { continue }
+                guard game.cloudRecordID?.isEmpty == false, game.isDownloaded else { continue }
 
+                let title = game.title
                 do {
-                    if let url = game.file?.url, FileManager.default.fileExists(atPath: url.path) {
-                        try FileManager.default.removeItem(at: url)
-                    }
-                    try await RomDatabase.sharedInstance.asyncWriteTransaction {
-                        if let thawed = game.thaw() {
-                            thawed.isDownloaded = false
-                            thawed.file = nil
-                        }
-                    }
+                    try await LibraryGameWrite.offload(game.file?.url).commit(md5: game.md5Hash)
                     offloadedCount += 1
                 } catch {
-                    failedTitles.append(game.title)
-                    ELOG("Failed to offload game \(game.title): \(error)")
+                    failedTitles.append(title)
+                    ELOG("Failed to offload game \(title): \(error)")
                 }
             }
 
@@ -466,7 +459,7 @@ extension ConsoleGamesView {
 
         for md5 in selectedMD5s {
             guard let game = selectedGame(md5: md5, in: realm) else { continue }
-            guard let recordID = game.cloudRecordID, !game.isDownloaded else { continue }
+            guard let recordID = game.cloudRecordID, !recordID.isEmpty, !game.isDownloaded else { continue }
             gamesToDownload.append((recordID: recordID, md5: game.md5Hash, title: game.title))
         }
 

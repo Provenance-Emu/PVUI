@@ -228,11 +228,11 @@ public enum PVDebugAPIRoutes {
         // Applies live: PVMetalViewController observes Defaults[.metalFilterMode].
         registry.register("POST", "/api/debug/shader") { request in
             let name = request.value("filter") ?? ""
-            guard let filter = MetalFilterSelectionOption(rawValue: name) else {
-                let names = MetalFilterSelectionOption.allCases.map(\.rawValue).joined(separator: ", ")
-                return .error("unknown filter '\(name)' (one of: \(names))")
-            }
             return await MainActor.run {
+                guard let filter = MetalFilterSelectionOption(rawValue: name) else {
+                    let names = MetalFilterSelectionOption.allCases.map(\.rawValue).joined(separator: ", ")
+                    return .error("unknown filter '\(name)' (one of: \(names))")
+                }
                 Defaults[.metalFilterMode] = filter == .none ? .none : .always(filter: filter)
                 return .ok(["mode": Defaults[.metalFilterMode].rawValue])
             }

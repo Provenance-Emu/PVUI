@@ -15,12 +15,12 @@ import PVThemes
 ///
 /// Depends on `BootstrapKey.settings` so that user defaults are loaded first.
 /// Provides `BootstrapKey.theme`.
-@MainActor
 struct ThemeBootstrapTask: BootstrapTask {
     var name: String { "Theme" }
     var dependencies: [String] { [BootstrapKey.settings] }
     var provisions: [String] { [BootstrapKey.theme] }
 
+    @MainActor
     func execute() async throws {
         ThemeManager.applySavedTheme()
         let palette = ThemeManager.shared.currentPalette
