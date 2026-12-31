@@ -8,7 +8,7 @@
 import Foundation
 import PVLogging
 
-public enum HudState {
+public enum HudState: Sendable {
     case hidden
     case title(String, subtitle: String? =  nil)
     case titleAndProgress(title: String, subtitle: String? =  nil, progress: Float)
@@ -30,39 +30,38 @@ public actor HUDCoordinator {
             return
         }
 
-        hudState = newState
-
-        if autoHide {
-            hideTask?.cancel()
-            isHidingHUD = true
-            hideTask = createHideTask()
-        }
+        show(newState, hideAfter: autoHide ? .seconds(1) : nil)
+        isHidingHUD = autoHide
     }
 
-    /// Creates a task to hide the HUD after a delay
-    private func createHideTask() -> Task<Void, Never> {
-        Task.detached { [weak self] in
-            DLOG("Starting HUD hide delay")
-            do {
-                try await Task.sleep(for: .seconds(1))
-                if !Task.isCancelled {
-                    DLOG("Hiding HUD after delay")
-                    await self?.hideHUD()
-                }
-            } catch {
-                DLOG("Error during hide delay: \(error)")
-                await self?.hideHUD()
-            }
-        }
+    /// A new operation may supersede extraction feedback while the import
+    /// success message retains its existing minimum display time.
+    func showExtraction(_ state: HudState, hideAfter delay: Duration?) {
+        guard !isHidingHUD else { return }
+        show(state, hideAfter: delay)
     }
 
-    /// Hides the HUD and resets state
-    private func hideHUD() async {
-        hudState = .hidden
-        isHidingHUD = false
+    private func show(_ state: HudState, hideAfter delay: Duration?) {
         hideTask?.cancel()
         hideTask = nil
-        DLOG("HUD hidden and state reset")
+        hudState = state
+        guard let delay else { return }
+        hideTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: delay)
+            } catch {
+                return
+            }
+            await self?.hideIfCurrent()
+        }
+    }
+
+    private func hideIfCurrent() {
+        // Check after re-entering the actor, in case a newer update won the race.
+        guard !Task.isCancelled else { return }
+        hudState = .hidden
+        isHidingHUD = false
+        hideTask = nil
     }
 
     /// Gets the current HUD state
