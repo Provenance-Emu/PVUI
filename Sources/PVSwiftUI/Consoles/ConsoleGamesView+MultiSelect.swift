@@ -421,20 +421,13 @@ extension ConsoleGamesView {
                 guard let game = selectedGame(md5: md5, in: realm) else { continue }
                 guard game.cloudRecordID != nil, game.isDownloaded else { continue }
 
+                let title = game.title
                 do {
-                    if let url = game.file?.url, FileManager.default.fileExists(atPath: url.path) {
-                        try FileManager.default.removeItem(at: url)
-                    }
-                    try RomDatabase.sharedInstance.writeTransaction {
-                        if let thawed = game.thaw() {
-                            thawed.isDownloaded = false
-                            thawed.file = nil
-                        }
-                    }
+                    try await LibraryGameWrite.offload(game.file?.url).commit(md5: md5)
                     offloadedCount += 1
                 } catch {
-                    failedTitles.append(game.title)
-                    ELOG("Failed to offload game \(game.title): \(error)")
+                    failedTitles.append(title)
+                    ELOG("Failed to offload game \(title): \(error)")
                 }
             }
 

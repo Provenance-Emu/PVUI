@@ -462,18 +462,18 @@ private struct GameContextMenuItems: View {
 
     // Move heavy operations to background tasks
     private func toggleFavorite() {
-        do {
-            try RomDatabase.sharedInstance.writeTransaction {
-                if let thawedGame = game.thaw() {
-                    thawedGame.isFavorite.toggle()
-                }
-            }
+        guard !game.isInvalidated else { return }
+        let md5 = game.md5Hash
+        Task { @MainActor in
+            do {
+                try await LibraryGameWrite.toggleFavorite.commit(md5: md5)
 #if canImport(PVAppIntents)
-            WidgetDataWriter.shared.writeFromRealm()
+                WidgetDataWriter.shared.writeFromRealm()
 #endif
-        } catch {
-            ELOG("Could not update favorite: \(error.localizedDescription)")
-            rootDelegate?.showMessage(error.localizedDescription, title: "Couldn’t Update Favorite")
+            } catch {
+                ELOG("Could not update favorite: \(error.localizedDescription)")
+                rootDelegate?.showMessage(error.localizedDescription, title: "Couldn’t Update Favorite")
+            }
         }
     }
 
@@ -481,7 +481,7 @@ private struct GameContextMenuItems: View {
         Task {
             do {
                 let uniqueID = UUID().uuidString
-                let md5: String = game.md5Hash ?? ""
+                let md5 = game.md5Hash
                 let key = "artwork_\(md5)_\(uniqueID)"
 
                 // Write image to disk asynchronously
@@ -489,12 +489,7 @@ private struct GameContextMenuItems: View {
                     try PVMediaCache.writeImage(toDisk: image, withKey: key)
                 }.value
 
-                // Update Realm on main thread
-                try RomDatabase.sharedInstance.writeTransaction {
-                    if let thawedGame = game.thaw() {
-                        thawedGame.customArtworkURL = key
-                    }
-                }
+                try await LibraryGameWrite.artwork(key).commit(md5: md5)
 
                 await MainActor.run {
                     rootDelegate?.showMessage("Artwork has been saved for \(game.title).", title: "Artwork Saved")
@@ -517,17 +512,7 @@ extension GameContextMenuItems {
             let fileURL = game.file?.url
 
             do {
-                if let url = fileURL, FileManager.default.fileExists(atPath: url.path) {
-                    try FileManager.default.removeItem(at: url)
-                }
-
-                // Update Realm to mark as not downloaded and clear PVFile reference
-                try RomDatabase.sharedInstance.writeTransaction {
-                    if let thawed = game.thaw() {
-                        thawed.isDownloaded = false
-                        thawed.file = nil
-                    }
-                }
+                try await LibraryGameWrite.offload(fileURL).commit(md5: game.md5Hash)
 
                 await MainActor.run {
                     // Update local state so the menu reflects the new status if reopened

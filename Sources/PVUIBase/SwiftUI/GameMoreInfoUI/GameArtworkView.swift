@@ -274,7 +274,7 @@ struct GameArtworkView: View {
         Task {
             do {
                 let uniqueID: String = UUID().uuidString
-                let md5: String = game.md5Hash ?? ""
+                let md5 = game.md5Hash
                 let key = "artwork_\(md5)_\(uniqueID)"
 
                 // Write image to disk asynchronously
@@ -282,12 +282,7 @@ struct GameArtworkView: View {
                     try PVMediaCache.writeImage(toDisk: image, withKey: key)
                 }.value
 
-                // Update Realm on main thread
-                try RomDatabase.sharedInstance.writeTransaction {
-                    if let thawedGame = game.thaw() {
-                        thawedGame.customArtworkURL = key
-                    }
-                }
+                try await LibraryGameWrite.artwork(key).commit(md5: md5)
 
                 await MainActor.run {
                     rootDelegate?.showMessage("Artwork has been saved for \(game.title).", title: "Artwork Saved")
