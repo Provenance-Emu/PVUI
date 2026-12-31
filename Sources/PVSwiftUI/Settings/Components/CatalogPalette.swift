@@ -39,7 +39,8 @@ enum PaletteArchive {
     static func replacing(_ previous: CustomTheme, with next: CustomTheme, in saved: [CustomTheme]) -> [CustomTheme] {
         var result = saved.filter { $0 != next }
         guard previous != next, previous != .starter,
-              !CatalogPalette.allCases.contains(where: { $0.theme == previous }) else { return result }
+              !CatalogPalette.allCases.contains(where: { $0.theme == previous }),
+              !ConsoleThemePreset.allCases.contains(where: { $0.theme == previous }) else { return result }
         result.removeAll { $0 == previous }
         result.insert(previous, at: 0)
         return Array(result.prefix(historyLimit))

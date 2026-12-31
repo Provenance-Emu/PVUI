@@ -32,6 +32,16 @@ final class CatalogPaletteTests: XCTestCase {
         XCTAssertTrue(PaletteArchive.replacing(preset, with: .starter, in: []).isEmpty)
     }
 
+    func testConsolePresetsOnlyUseHistoryAfterEditing() {
+        for preset in ConsoleThemePreset.allCases {
+            var edited = preset.theme
+            edited.accent = CatalogPalette.tidepool.theme.accent
+            let saved = PaletteArchive.replacing(preset.theme, with: .starter, in: [edited])
+            XCTAssertEqual(saved, [edited], preset.theme.name)
+            XCTAssertEqual(PaletteArchive.replacing(edited, with: preset.theme, in: []), [edited], preset.theme.name)
+        }
+    }
+
     func testOnlyTheMostRecentCustomRevisionsAreKept() {
         var theme = CustomTheme.starter
         var saved: [CustomTheme] = []
