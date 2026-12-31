@@ -534,7 +534,7 @@ struct CoreOptionsListView: View {
         // Process each core sequentially
         for core in cores {
             DLOG("CoreOptions: Processing core: \(core.identifier) (\(core.principleClass))")
-            if let item = await CoreListItem(core: core), item.optionCount > 0 {
+            if let item = CoreListItem(core: core), item.optionCount > 0 {
                 DLOG("CoreOptions: Successfully created item for core: \(core.identifier)")
                 items.append(item)
             } else {

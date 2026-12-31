@@ -994,8 +994,8 @@ final class PVEmulatorViewController: PVEmulatorViewControllerRootClass, Emulato
         // Check if file needs download and handle with improved UI
         var didDownloadOnDemand = false
         var needsOnDemandDownload = await needsCloudKitDownload(for: game)
-        if needsOnDemandDownload, await !iCloudHoldsFile(of: game), await !hasFileOnDisk(game),
-           await MissingROMRecovery.recoverer != nil {
+        if needsOnDemandDownload, !iCloudHoldsFile(of: game), !hasFileOnDisk(game),
+           MissingROMRecovery.recoverer != nil {
             /// The file is gone and iCloud has no copy (tvOS purged it, or it was too large to
             /// sync): ask nearby libraries and servers instead of starting a download that
             /// cannot finish.
@@ -1805,7 +1805,7 @@ final class PVEmulatorViewController: PVEmulatorViewControllerRootClass, Emulato
             ELOG("Failed to queue on-demand download for \(game.title): \(error)")
             /// With a recoverer registered the caller tries nearby libraries next and reports
             /// the result itself; a cancelled download needs no alert either way.
-            if await MissingROMRecovery.recoverer == nil || !Self.isRecoverableDownloadFailure(error) {
+            if MissingROMRecovery.recoverer == nil || !Self.isRecoverableDownloadFailure(error) {
                 await showDownloadErrorAlert(gameTitle: game.title, error: error)
             }
             throw error

@@ -715,7 +715,7 @@ public struct RetroAchievementsView: View {
         let displayName = userProfile?.user ?? ""
         Task {
             if let currentClient = client {
-                await currentClient.logout()
+                currentClient.logout()
             }
 
             await MainActor.run {

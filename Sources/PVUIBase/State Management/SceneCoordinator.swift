@@ -135,7 +135,7 @@ public class SceneCoordinator: ObservableObject {
             queue: .main
         ) { [weak self] notification in
             guard let self else { return }
-            self.handleBIOSFileDownloaded(notification)
+            MainActor.assumeIsolated { self.handleBIOSFileDownloaded(notification) }
         }
     }
 
@@ -555,8 +555,9 @@ public class SceneCoordinator: ObservableObject {
                 // making progress.
                 // `firstToFinish`, not a task group: a group waits for every child, so its
                 // "timeout" never fired while `ensureGameReady` was still downloading.
+                let validationGame = game.realm == nil || game.isFrozen ? game : game.freeze()
                 let readyResult = await Self.firstToFinish({ [weak self] in
-                    await validator.ensureGameReady(game) { progressMessage in
+                    await validator.ensureGameReady(validationGame) { progressMessage in
                         Task { @MainActor in
                             self?.syncStatusManager.update(statusMessage: progressMessage)
                         }
@@ -1437,8 +1438,9 @@ public class SceneCoordinator: ObservableObject {
                 // making progress.
                 // `firstToFinish`, not a task group: a group waits for every child, so its
                 // "timeout" never fired while `ensureGameReady` was still downloading.
+                let validationGame = game.realm == nil || game.isFrozen ? game : game.freeze()
                 let readyResult = await Self.firstToFinish({ [weak self] in
-                    await validator.ensureGameReady(game) { progressMessage in
+                    await validator.ensureGameReady(validationGame) { progressMessage in
                         Task { @MainActor in
                             self?.syncStatusManager.update(statusMessage: progressMessage)
                         }

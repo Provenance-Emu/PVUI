@@ -364,7 +364,9 @@ public class AppState: ObservableObject {
         // Create new timer
         initialImportResumeTimer = Timer.scheduledTimer(withTimeInterval: initialImportResumeDelay, repeats: false) { [weak self] _ in
             ILOG("AppState: Initial import resume timer fired")
-            self?.resumeImportsIfNoOtherConditions(previousCondition: "Initial delay")
+            MainActor.assumeIsolated {
+                self?.resumeImportsIfNoOtherConditions(previousCondition: "Initial delay")
+            }
         }
     }
 
