@@ -24,7 +24,7 @@ extension PVApplicationServices: MXMetricManagerSubscriber {
 
     /// Dedicated log channel for MetricKit diagnostics.
     /// File output goes to `Documents/Logs/metrickit.log` (Caches on tvOS).
-    static let metricLog: PVLogChannel = {
+    nonisolated static let metricLog: PVLogChannel = {
         let channel = PVLogChannel("metrickit", fileOutput: true, maxEntries: 200)
         PVLogChannelRegistry.shared.register(channel)
         return channel
@@ -43,7 +43,7 @@ extension PVApplicationServices: MXMetricManagerSubscriber {
 
     // MARK: - MXMetricManagerSubscriber
 
-    public func didReceive(_ payloads: [MXMetricPayload]) {
+    public nonisolated func didReceive(_ payloads: [MXMetricPayload]) {
         let log = Self.metricLog
         for payload in payloads {
             logPayloadIdentity(payload, log: log)
@@ -69,7 +69,7 @@ extension PVApplicationServices: MXMetricManagerSubscriber {
     /// which is the only way to tell a host-app payload from an app-extension one.
     /// We log it rather than assume: if extension bundle IDs show up here, MetricKit
     /// already covers extension terminations and no in-extension SDK is needed.
-    private func logPayloadIdentity(_ payload: MXMetricPayload, log: PVLogChannel) {
+    private nonisolated func logPayloadIdentity(_ payload: MXMetricPayload, log: PVLogChannel) {
         guard let metadata = payload.metaData else {
             log.error("payload metaData is nil")
             return
@@ -86,7 +86,7 @@ extension PVApplicationServices: MXMetricManagerSubscriber {
     /// Report `MXAppExitMetric`, the only first-party source of jetsam and
     /// `0xdead10cc` counts. These are SIGKILL terminations, so no in-process
     /// crash handler — Sentry's included — can ever see them.
-    private func logExitMetrics(_ payload: MXMetricPayload, log: PVLogChannel) {
+    private nonisolated func logExitMetrics(_ payload: MXMetricPayload, log: PVLogChannel) {
         guard let exitMetrics = payload.applicationExitMetrics else { return }
         let summary = AppExitSummary(exitMetrics)
 
@@ -100,7 +100,7 @@ extension PVApplicationServices: MXMetricManagerSubscriber {
 
     /// Forward abnormal-exit counts to Sentry as a tagged event so jetsam and
     /// `0xdead10cc` are filterable in the dashboard, not just in a device log file.
-    private func reportExitSummaryToSentry(_ summary: AppExitSummary, payload: MXMetricPayload) {
+    private nonisolated func reportExitSummaryToSentry(_ summary: AppExitSummary, payload: MXMetricPayload) {
 #if canImport(Sentry)
         let message = "MetricKit app exits: \(summary.dominantClass)"
         let tags = summary.sentryTags
@@ -128,7 +128,7 @@ extension PVApplicationServices: MXMetricManagerSubscriber {
     /// Forward a crash diagnostic to Sentry with its raw call stack attached.
     /// Nothing else reports crashes there: Sentry's crash handler is off and its
     /// own MetricKit integration drops crash diagnostics.
-    private func reportCrashToSentry(_ crash: MXCrashDiagnostic) {
+    private nonisolated func reportCrashToSentry(_ crash: MXCrashDiagnostic) {
 #if canImport(Sentry)
         let json = crash.callStackTree.jsonRepresentation()
         let report = MetricKitCrashReport(
@@ -164,7 +164,7 @@ extension PVApplicationServices: MXMetricManagerSubscriber {
 
 #if canImport(Sentry)
     /// How long to wait for `SentrySDK.start` before the single retry.
-    private static let sentryStartRetryDelay: TimeInterval = 5
+    private nonisolated static let sentryStartRetryDelay: TimeInterval = 5
 
     /// Runs `capture` on the main thread once `SentrySDK.start` has run, retrying
     /// once: a payload queued at launch can arrive before the bootstrap task.
@@ -174,7 +174,7 @@ extension PVApplicationServices: MXMetricManagerSubscriber {
     /// Sentry at all). Constructing `Event` is what first messages
     /// `SentryDependencyContainer`, and that class's `+initialize` reads
     /// `UIApplication.applicationState`, which must happen on the main thread.
-    private static func whenSentryEnabled(allowRetry: Bool = true, _ capture: @escaping () -> Void) {
+    private nonisolated static func whenSentryEnabled(allowRetry: Bool = true, _ capture: @escaping () -> Void) {
         let delay = allowRetry ? 0 : sentryStartRetryDelay
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             guard SentrySDK.isEnabled else {
@@ -190,7 +190,7 @@ extension PVApplicationServices: MXMetricManagerSubscriber {
     }
 #endif
 
-    public func didReceive(_ payloads: [MXDiagnosticPayload]) {
+    public nonisolated func didReceive(_ payloads: [MXDiagnosticPayload]) {
         for payload in payloads {
             logHangDiagnostics(payload)
             logCrashDiagnostics(payload)
@@ -200,7 +200,7 @@ extension PVApplicationServices: MXMetricManagerSubscriber {
 
     // MARK: - Diagnostics
 
-    private func logHangDiagnostics(_ payload: MXDiagnosticPayload) {
+    private nonisolated func logHangDiagnostics(_ payload: MXDiagnosticPayload) {
         guard let hangs = payload.hangDiagnostics, !hangs.isEmpty else { return }
         let log = Self.metricLog
         for (i, hang) in hangs.enumerated() {
@@ -211,7 +211,7 @@ extension PVApplicationServices: MXMetricManagerSubscriber {
         }
     }
 
-    private func logCrashDiagnostics(_ payload: MXDiagnosticPayload) {
+    private nonisolated func logCrashDiagnostics(_ payload: MXDiagnosticPayload) {
         guard let crashes = payload.crashDiagnostics, !crashes.isEmpty else { return }
         let log = Self.metricLog
         for (i, crash) in crashes.enumerated() {
@@ -223,7 +223,7 @@ extension PVApplicationServices: MXMetricManagerSubscriber {
         }
     }
 
-    private func logCPUExceptionDiagnostics(_ payload: MXDiagnosticPayload) {
+    private nonisolated func logCPUExceptionDiagnostics(_ payload: MXDiagnosticPayload) {
         guard let exceptions = payload.cpuExceptionDiagnostics, !exceptions.isEmpty else { return }
         let log = Self.metricLog
         for (i, exception) in exceptions.enumerated() {
@@ -237,7 +237,7 @@ extension PVApplicationServices: MXMetricManagerSubscriber {
     // MARK: - Call Stack Parsing
 
     /// Parse MXCallStackTree JSON into human-readable frames and log them.
-    private func logCallStackTree(_ tree: MXCallStackTree, label: String, log: PVLogChannel) {
+    private nonisolated func logCallStackTree(_ tree: MXCallStackTree, label: String, log: PVLogChannel) {
         let jsonData = tree.jsonRepresentation()
         guard let parsed = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
               let callStacks = parsed["callStacks"] as? [[String: Any]] else {
@@ -265,7 +265,7 @@ extension PVApplicationServices: MXMetricManagerSubscriber {
     }
 
     /// Recursively flatten the nested MXCallStackTree frame structure.
-    private func flattenFrames(_ frames: [[String: Any]], into result: inout [(binary: String, offset: UInt64, address: UInt64)]) {
+    private nonisolated func flattenFrames(_ frames: [[String: Any]], into result: inout [(binary: String, offset: UInt64, address: UInt64)]) {
         for frame in frames {
             let binary = frame["binaryName"] as? String ?? "??"
             let offset = frame["offsetIntoBinaryTextSegment"] as? UInt64 ?? 0
@@ -282,7 +282,7 @@ extension PVApplicationServices: MXMetricManagerSubscriber {
 
     /// Save raw call stack JSON to individual files for offline symbolication.
     /// Files go to `Documents/Logs/MetricKit/<type>-<timestamp>.json`.
-    private func saveRawJSON(_ tree: MXCallStackTree, type: String, index: Int) {
+    private nonisolated func saveRawJSON(_ tree: MXCallStackTree, type: String, index: Int) {
         let fm = FileManager.default
         let base = fm.urls(for: .documentDirectory, in: .userDomainMask).first!
             .appendingPathComponent("Logs/MetricKit", isDirectory: true)

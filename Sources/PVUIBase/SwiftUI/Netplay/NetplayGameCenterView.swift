@@ -268,6 +268,7 @@ struct GKMatchmakerRepresentable: UIViewControllerRepresentable {
 
     func updateUIViewController(_ uiViewController: GKMatchmakerViewController, context: Context) {}
 
+    @MainActor
     final class Coordinator: NSObject, GKMatchmakerViewControllerDelegate {
         let onMatchFound: (GKMatch) -> Void
         let onCancelled: () -> Void
@@ -281,21 +282,27 @@ struct GKMatchmakerRepresentable: UIViewControllerRepresentable {
             self.onError = onError
         }
 
-        func matchmakerViewControllerWasCancelled(_ viewController: GKMatchmakerViewController) {
-            viewController.dismiss(animated: true)
-            onCancelled()
+        nonisolated func matchmakerViewControllerWasCancelled(_ viewController: GKMatchmakerViewController) {
+            Task { @MainActor in
+                viewController.dismiss(animated: true)
+                onCancelled()
+            }
         }
 
-        func matchmakerViewController(_ viewController: GKMatchmakerViewController, didFailWithError error: Error) {
-            viewController.dismiss(animated: true)
-            onError(error)
-            ELOG("[GameKit] Matchmaking error: \(error.localizedDescription)")
+        nonisolated func matchmakerViewController(_ viewController: GKMatchmakerViewController, didFailWithError error: Error) {
+            Task { @MainActor in
+                viewController.dismiss(animated: true)
+                onError(error)
+                ELOG("[GameKit] Matchmaking error: \(error.localizedDescription)")
+            }
         }
 
-        func matchmakerViewController(_ viewController: GKMatchmakerViewController, didFind match: GKMatch) {
-            viewController.dismiss(animated: true)
-            onMatchFound(match)
-            ILOG("[GameKit] Match found with \(match.players.count) player(s)")
+        nonisolated func matchmakerViewController(_ viewController: GKMatchmakerViewController, didFind match: GKMatch) {
+            Task { @MainActor in
+                viewController.dismiss(animated: true)
+                onMatchFound(match)
+                ILOG("[GameKit] Match found with \(match.players.count) player(s)")
+            }
         }
     }
 }
