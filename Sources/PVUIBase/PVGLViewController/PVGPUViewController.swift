@@ -38,6 +38,37 @@ public typealias BaseViewController = GLKViewController /// Use GLKViewControlle
 #endif
 #endif
 
+/// State shared by the draw paths and the first-frame watchdog. A session reset
+/// must clear both timing and notification eligibility in the same critical section.
+struct FramePresentationState: Sendable {
+    private var lastTimestamp: CFTimeInterval?
+    private var intervals: [CFTimeInterval] = []
+    private static let sampleLimit = 60
+    private(set) var hasPresentedFirstFrame = false
+
+    mutating func trackInterval(at timestamp: CFTimeInterval) {
+        if let lastTimestamp {
+            intervals.append(timestamp - lastTimestamp)
+            if intervals.count > Self.sampleLimit {
+                intervals.removeFirst()
+            }
+        }
+        lastTimestamp = timestamp
+    }
+
+    /// Returns true only for the first presentation in this session.
+    mutating func markPresented(at timestamp: CFTimeInterval) -> Bool {
+        trackInterval(at: timestamp)
+        guard !hasPresentedFirstFrame else { return false }
+        hasPresentedFirstFrame = true
+        return true
+    }
+
+    var averageInterval: CFTimeInterval? {
+        guard !intervals.isEmpty else { return nil }
+        return intervals.reduce(0, +) / Double(intervals.count)
+    }
+}
 
 @objc
 @objcMembers
@@ -58,14 +89,7 @@ public class PVGPUViewController: BaseViewController {
     public var timeSinceLastDraw: TimeInterval = 0
     #endif
 
-    /// Tracks presentation intervals for FPS calculation.
-    private var lastFrameTimestamp: CFTimeInterval = 0
-    private var frameTimestamps: [CFTimeInterval] = []
-    private let maxFrameTimestamps = 60
-    /// Thread-safe access to frame timestamps
-    private let frameTimestampsLock = OSAllocatedUnfairLock<Void>(initialState: ())
-    private var didPostFirstFrameNotification: Bool = false
-    private let firstFrameLock = OSAllocatedUnfairLock<Void>(initialState: ())
+    private let presentation = OSAllocatedUnfairLock(initialState: FramePresentationState())
 
     #if os(iOS)
     public override var prefersHomeIndicatorAutoHidden: Bool {
@@ -84,22 +108,12 @@ public class PVGPUViewController: BaseViewController {
         setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
     }
 
-    /// Track frame presentation for FPS calculation on iOS
     #endif
 
     /// Track frame presentation for FPS calculation and first-frame notification.
     /// Call this from GL/Metal draw paths after a frame is actually scheduled for presentation.
-    @objc public func markFramePresented() {
-        trackFramePresentation()
-
-        let shouldPost = firstFrameLock.withLock { () -> Bool in
-            let shouldPost = !didPostFirstFrameNotification
-            if shouldPost {
-                didPostFirstFrameNotification = true
-            }
-            return shouldPost
-        }
-
+    public func markFramePresented() {
+        let shouldPost = presentation.withLock { $0.markPresented(at: CACurrentMediaTime()) }
         guard shouldPost else { return }
         DispatchQueue.main.async {
             NotificationCenter.default.post(name: .pvFirstFramePresented, object: self)
@@ -107,98 +121,45 @@ public class PVGPUViewController: BaseViewController {
     }
 
     /// Reset first-frame tracking when starting a new emulation session.
-    @objc public func resetFirstFrameTracking() {
-        frameTimestampsLock.withLock {
-            frameTimestamps.removeAll()
-            lastFrameTimestamp = 0
-        }
-
-        firstFrameLock.withLock {
-            didPostFirstFrameNotification = false
-        }
+    public func resetFirstFrameTracking() {
+        presentation.withLock { $0 = FramePresentationState() }
     }
 
     /// Whether a frame has reached the screen since the last `resetFirstFrameTracking()`.
     public var hasPresentedFirstFrame: Bool {
-        firstFrameLock.withLock { didPostFirstFrameNotification }
+        presentation.withLock { $0.hasPresentedFirstFrame }
     }
 
     /// Track frame presentation for FPS calculation.
-    @objc func trackFramePresentation() {
-        let currentTime = CACurrentMediaTime()
-        frameTimestampsLock.withLock {
-            if lastFrameTimestamp > 0 {
-                let frameTime = currentTime - lastFrameTimestamp
-                frameTimestamps.append(frameTime)
-                /// Use efficient removal - only resize when necessary
-                if frameTimestamps.count > maxFrameTimestamps {
-                    frameTimestamps.removeFirst()
-                }
-            }
-            lastFrameTimestamp = currentTime
-        }
+    func trackFramePresentation() {
+        presentation.withLock { $0.trackInterval(at: CACurrentMediaTime()) }
     }
 
-    /// Calculate rendering FPS from tracked frame timestamps
-    /// Note: For GLKViewController, this extends the base property
+    /// Calculate from a snapshot. Never call GLKit while holding the lock (#2982).
+    private var averageFrameInterval: CFTimeInterval? {
+        let snapshot = presentation.withLock { $0 }
+        return snapshot.averageInterval
+    }
+
     #if os(iOS) || os(tvOS)
     #if !USE_METAL
-    /// Override GLKViewController's timeSinceLastDraw property
     public override var timeSinceLastDraw: TimeInterval {
-        get {
-            // Snapshot timestamps under the lock, then compute outside it.
-            // Calling super.timeSinceLastDraw inside withLock risks lock-order
-            // inversion with GLKit internals and is flagged by #2982.
-            let timestamps = frameTimestampsLock.withLock { frameTimestamps }
-            guard !timestamps.isEmpty else { return super.timeSinceLastDraw }
-            let sum = timestamps.reduce(0, +)
-            return sum / Double(timestamps.count)
-        }
+        averageFrameInterval ?? super.timeSinceLastDraw
     }
-    #else
-    /// Provide timeSinceLastDraw for Metal view controllers
-    @objc public var timeSinceLastDraw: TimeInterval {
-        get {
-            frameTimestampsLock.withLock {
-                guard !frameTimestamps.isEmpty else { return 0 }
-                /// Use efficient sum calculation
-                let sum = frameTimestamps.reduce(0, +)
-                return sum / Double(frameTimestamps.count)
-            }
-        }
-    }
-    #endif
-    #endif
 
-    /// Calculate average FPS from tracked frame timestamps
-    /// Note: For GLKViewController, framesPerSecond is Int, so we provide a Double version
-    #if os(iOS) || os(tvOS)
-    #if !USE_METAL
-    /// GLKViewController has framesPerSecond as Int, so we can't override it
-    /// Instead, provide a computed property that calculates from timestamps
-    @objc public var calculatedFramesPerSecond: Double {
-        get {
-            // Snapshot timestamps under the lock, then compute outside it.
-            // Calling super.framesPerSecond inside withLock risks lock-order
-            // inversion with GLKit internals (#2982).
-            let timestamps = frameTimestampsLock.withLock { frameTimestamps }
-            guard !timestamps.isEmpty else { return Double(super.framesPerSecond) }
-            let sum = timestamps.reduce(0, +)
-            let avgFrameTime = sum / Double(timestamps.count)
-            return avgFrameTime > 0 ? 1.0 / avgFrameTime : Double(super.framesPerSecond)
-        }
+    /// GLKViewController exposes framesPerSecond as an Int.
+    public var calculatedFramesPerSecond: Double {
+        guard let interval = averageFrameInterval, interval > 0 else { return Double(super.framesPerSecond) }
+        return 1.0 / interval
     }
     #else
-    /// Provide framesPerSecond for Metal view controllers
-    @objc public var framesPerSecond: Double {
-        get {
-            frameTimestampsLock.withLock {
-                guard !frameTimestamps.isEmpty else { return 0 }
-                let sum = frameTimestamps.reduce(0, +)
-                let avgFrameTime = sum / Double(frameTimestamps.count)
-                return avgFrameTime > 0 ? 1.0 / avgFrameTime : 0
-            }
-        }
+    public var timeSinceLastDraw: TimeInterval {
+        averageFrameInterval ?? 0
+    }
+
+    public var framesPerSecond: Double {
+        guard let interval = averageFrameInterval, interval > 0 else { return 0 }
+        return 1.0 / interval
     }
     #endif
     #endif
