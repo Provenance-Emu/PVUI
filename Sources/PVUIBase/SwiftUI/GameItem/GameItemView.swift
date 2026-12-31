@@ -92,6 +92,9 @@ public struct GameItemView: SwiftUI.View {
                     GameItemViewRow(game: game, artwork: artwork, constrainHeight: constrainHeight, viewType: viewType)
                 }
             }
+            #if os(iOS)
+            .hoverEffect(.highlight)
+            #endif
             .onAppear {
                 isVisible = true
                 loadArtworkIfNeeded()
@@ -250,6 +253,9 @@ public struct GameItemPresentableView<Presentable: GameItemPresentable>: SwiftUI
                     GameItemViewRow(game: game, artwork: artwork, constrainHeight: constrainHeight, viewType: viewType)
                 }
             }
+            #if os(iOS)
+            .hoverEffect(.highlight)
+            #endif
             .onAppear {
                 isVisible = true
                 loadArtworkIfNeeded()
