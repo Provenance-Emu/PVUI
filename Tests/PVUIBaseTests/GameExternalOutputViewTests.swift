@@ -15,6 +15,29 @@ import SkinKitBezels
 @Suite("GameExternalOutputView")
 @MainActor
 struct GameExternalOutputViewTests {
+    @Test("Only a newly installed Phosphor Persistence chain needs a second paused frame")
+    func pausedFrameHistory() {
+        let preset = "slang:bezel/uborder/base_presets/uborder-bezel-reflections/crt/phosphor-persistence"
+        var history = BezelFrameHistory(presetID: preset)
+        let firstPaused = history.didEncodeFrame(paused: true)
+        #expect(firstPaused)
+        let secondPaused = history.didEncodeFrame(paused: true)
+        #expect(!secondPaused)
+
+        history = BezelFrameHistory(presetID: preset)
+        let firstLive = history.didEncodeFrame(paused: false)
+        #expect(!firstLive)
+        let alreadyLive = history.didEncodeFrame(paused: true)
+        #expect(!alreadyLive)
+
+        history = BezelFrameHistory(presetID: TVBezelShader.ambientID)
+        let ambient = history.didEncodeFrame(paused: true)
+        #expect(!ambient)
+        history = BezelFrameHistory()
+        let noBezel = history.didEncodeFrame(paused: true)
+        #expect(!noBezel)
+    }
+
     @Test("Screen controls track the requested TV even before the first drawable")
     func processingCapabilities() throws {
         let device = try #require(MTLCreateSystemDefaultDevice())

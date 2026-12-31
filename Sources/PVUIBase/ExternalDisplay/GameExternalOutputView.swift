@@ -18,6 +18,23 @@ import SkinKitBezelsUI
 import SkinKitCore
 import SkinKitUI
 
+/// Phosphor Persistence displays the previous frame. A new chain needs one frame
+/// to populate its history, even when the game is paused on a single texture.
+struct BezelFrameHistory {
+    private var needsFirstFrame: Bool
+
+    init(presetID: String? = nil) {
+        needsFirstFrame = presetID?.hasSuffix("/phosphor-persistence") == true
+    }
+
+    /// Only a successful encode seeds history. Live playback supplies its own next frame.
+    mutating func didEncodeFrame(paused: Bool) -> Bool {
+        guard needsFirstFrame else { return false }
+        needsFirstFrame = false
+        return paused
+    }
+}
+
 /// A Metal-backed view on a second screen. `PVMetalViewController` draws every game frame
 /// into it as well as into the device's own view, so the device's view hierarchy (skins,
 /// viewport frames) is left exactly as it is with no external display.
@@ -38,7 +55,10 @@ final class GameExternalOutputView: UIView {
     /// The TV that takes over once `pendingBezelProcessor` can draw (see `promotePendingBezelIfReady`).
     private var pendingBezelScene: TVBezelScene?
     /// The TV shown or being loaded, and where its tube is.
-    private(set) var bezelScene: TVBezelScene?
+    private(set) var bezelScene: TVBezelScene? {
+        didSet { bezelHistory = BezelFrameHistory(presetID: bezelScene?.presetID) }
+    }
+    var bezelHistory = BezelFrameHistory()
     /// Identifies the TV artwork shown or being loaded, so repeated updates do no work.
     private var bezelKey: String?
     /// The room-light pass layout the shown TV's shader was loaded with

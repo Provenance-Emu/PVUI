@@ -2942,10 +2942,15 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
         guard let tube = output.tubeTarget(sceneSize: scene.size) else { return false }
         let bounds = CGRect(x: 0, y: 0, width: tube.width, height: tube.height)
         let picture = RenderGeometry.aspectFit(aspect: aspect, in: bounds).integral.intersection(bounds)
-        return drawExternalPicture(source, into: tube, rect: picture, filter: output.filter,
-                                   emulatorCore: emulatorCore, commandBuffer: commandBuffer)
-            && output.bezelProcessor.render(source: tube, target: target, commandBuffer: commandBuffer,
-                                            contentRect: scene, screenType: emulatorCore.screenType)
+        guard drawExternalPicture(source, into: tube, rect: picture, filter: output.filter,
+                                  emulatorCore: emulatorCore, commandBuffer: commandBuffer),
+              output.bezelProcessor.render(source: tube, target: target, commandBuffer: commandBuffer,
+                                           contentRect: scene, screenType: emulatorCore.screenType) else { return false }
+        if output.bezelHistory.didEncodeFrame(paused: drawingPausedFrame) {
+            // The next main-queue draw uses a fresh drawable on the same ordered Metal queue.
+            redrawPausedFrame()
+        }
+        return true
     }
 
     /// Encodes the game picture into `rect` of `target`, black around it: through `filter`
