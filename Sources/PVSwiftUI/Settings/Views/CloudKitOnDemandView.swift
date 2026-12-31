@@ -91,6 +91,14 @@ final class CloudKitOnDemandViewModel: ObservableObject {
     @Published var activeOperations: [String: Bool] = [:] // recordName -> true if active
 
 
+    private let deleteFromCloud: @MainActor (CKRecord.ID) async throws -> Void
+
+    init(deleteFromCloud: @escaping @MainActor (CKRecord.ID) async throws -> Void = { id in
+        _ = try await CKContainer.default().privateCloudDatabase.deleteRecord(withID: id)
+    }) {
+        self.deleteFromCloud = deleteFromCloud
+    }
+
     // MARK: - Data Fetching Logic
 
     /// Refreshes metadata by fetching from CloudKit and local Realm again.
@@ -450,60 +458,30 @@ final class CloudKitOnDemandViewModel: ObservableObject {
         }
         activeOperations[recordName] = true
         self.error = nil
-
-        // Update ViewModel state to show downloading status
-        if let index = records.firstIndex(where: { $0.recordID.recordName == recordName }) {
-            records[index].isDownloading = true
+        defer {
+            activeOperations[recordName] = nil
+            if let index = records.firstIndex(where: { $0.recordID == recordID }) {
+                records[index].isDownloading = false
+            }
         }
 
         do {
-            // Get record type from the ViewModel, not from CKRecord.ID
-            guard let recordVM = records.first(where: { $0.recordID.recordName == recordName }),
-                  let recordType = CloudKitSchema.RecordType(rawValue: recordVM.recordType) else {
-                throw CloudSyncError.invalidData
-            }
-
-            let database = CKContainer.default().privateCloudDatabase
-
-            switch recordType {
-            case .rom:
-                DLOG("Attempting direct CloudKit delete for ROM: \(recordID.recordName)")
-                let operation = CKModifyRecordsOperation(recordsToSave: nil, recordIDsToDelete: [recordID])
-                try await database.add(operation)
-                // Note: Local Realm object deletion might be needed separately depending on sync logic
-
-            case .saveState:
-                DLOG("Attempting direct CloudKit delete for Save State: \(recordID.recordName)")
-                let operation = CKModifyRecordsOperation(recordsToSave: nil, recordIDsToDelete: [recordID])
-                try await database.add(operation)
-                // Note: Local Realm object deletion might be needed separately
-
-            case .bios:
-                DLOG("Attempting direct CloudKit delete for NonDatabase: \(recordID.recordName)")
-                let operation = CKModifyRecordsOperation(recordsToSave: nil, recordIDsToDelete: [recordID])
-                try await database.add(operation)
-
+            guard let index = records.firstIndex(where: { $0.recordID == recordID }),
+                  let type = records[index].schemaRecordType else { throw CloudSyncError.invalidData }
+            switch type {
+            case .rom, .saveState, .bios:
+                records[index].isDownloading = true
+                try await deleteFromCloud(recordID)
+                // This list represents cloud records. Deleting one leaves any local Realm entry intact.
+                records.removeAll { $0.recordID == recordID }
             default:
-                WLOG("Delete not implemented for record type: \(recordType.rawValue)")
                 throw CloudSyncError.notImplemented
             }
-
-            // Update state upon completion
-            if let index = records.firstIndex(where: { $0.recordID.recordName == recordName }) {
-                records[index].isDownloading = false
-                records[index].isDownloaded = false
-            }
-
-        } catch let deleteError {
-            ELOG("Error deleting record \(recordName) from CloudKit: \(deleteError.localizedDescription)")
-            self.error = "Error deleting \(recordName): \(deleteError.localizedDescription)"
-            if let index = records.firstIndex(where: { $0.recordID.recordName == recordName }) {
-                records[index].isDownloading = false
-            }
-            throw deleteError
+        } catch {
+            ELOG("Error deleting record \(recordName) from CloudKit: \(error.localizedDescription)")
+            self.error = "Error deleting \(recordName): \(error.localizedDescription)"
+            throw error
         }
-
-        activeOperations[recordName] = false
     }
 
     // Function to determine RecordType based on CKRecord.ID prefix
@@ -527,39 +505,14 @@ final class CloudKitOnDemandViewModel: ObservableObject {
 
     @MainActor
     func deleteRecords(recordIDs: Set<CKRecord.ID>) async throws {
-        let database = CKContainer.default().privateCloudDatabase // Get database for direct operation
-        for recordID in recordIDs {
-            let recordName = recordID.recordName
-            // Determine record type from the recordID itself
-            guard let recordType = self.recordType(for: recordID) else { continue }
-            switch recordType {
-            case .rom:
-                DLOG("Attempting direct CloudKit delete for ROM: \(recordID.recordName)")
-                let operation = CKModifyRecordsOperation(recordsToSave: nil, recordIDsToDelete: [recordID])
-                try await database.add(operation)
-
-            case .saveState:
-                DLOG("Attempting direct CloudKit delete for Save State: \(recordID.recordName)")
-                let operation = CKModifyRecordsOperation(recordsToSave: nil, recordIDsToDelete: [recordID])
-                try await database.add(operation)
-
-            case .bios:
-                DLOG("Attempting direct CloudKit delete for NonDatabase: \(recordID.recordName)")
-                let operation = CKModifyRecordsOperation(recordsToSave: nil, recordIDsToDelete: [recordID])
-                try await database.add(operation)
-
-            case .file:
-                DLOG("Attempting direct CloudKit delete for File: \(recordID.recordName)")
-                let operation = CKModifyRecordsOperation(recordsToSave: nil, recordIDsToDelete: [recordID])
-                try await database.add(operation)
-
-            case .metadata:
-                DLOG("Attempting direct CloudKit delete for Metadata: \(recordID.recordName)")
-                let operation = CKModifyRecordsOperation(recordsToSave: nil, recordIDsToDelete: [recordID])
-                try await database.add(operation)
+        for id in recordIDs where recordType(for: id) != nil {
+            try Task.checkCancellation()
+            if let record = records.first(where: { $0.recordID == id }) {
+                try await deleteRecord(record)
+            } else {
+                try await deleteFromCloud(id)
             }
         }
-        // Refresh or update UI after deletion
     }
 
     // MARK: - Preview
@@ -941,7 +894,7 @@ private struct RecordListView: View {
             List {
                 ForEach(records) { record in
                     CloudKitRecordRow(record: record, viewModel: viewModel, onDownload: { recordToDownload in
-                        Task { await viewModel.downloadRecord(recordToDownload) }
+                        viewModel.downloadRecord(recordToDownload)
                     }, onDelete: { recordToDelete in
                         Task {
                             do {
