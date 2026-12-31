@@ -573,37 +573,6 @@ struct ThemeSelectionView: View {
         }
     }
 
-    private func editableThemeLabel(_ theme: CustomTheme, selected: Bool, detail: String = "") -> some View {
-        HStack(spacing: 12) {
-            ForEach([theme.background, theme.surface, theme.accent].indices, id: \.self) { index in
-                let color = [theme.background, theme.surface, theme.accent][index]
-                Circle()
-                    .fill(Color(color.platformColor))
-                    .frame(width: 16, height: 16)
-                    .overlay { Circle().strokeBorder(.primary.opacity(0.2)) }
-            }
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(theme.name)
-                if !detail.isEmpty {
-                    Text(verbatim: detail)
-                        .font(.caption)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .foregroundStyle(Color(themeManager.currentPalette.gameLibraryText))
-            Spacer()
-            if selected {
-                Image(systemName: "checkmark")
-                    .foregroundStyle(RetroTheme.retroBlue)
-                    .accessibilityLabel("Selected")
-            }
-        }
-        .padding(.vertical, 8)
-        .contentShape(Rectangle())
-    }
-
     #if os(iOS)
     @State private var presetToEdit: CustomTheme?
     #endif
@@ -710,6 +679,37 @@ struct ThemeSelectionView: View {
 }
 
 extension ThemeSelectionView {
+    private func editableThemeLabel(_ theme: CustomTheme, selected: Bool, detail: String = "") -> some View {
+        HStack(spacing: 12) {
+            ForEach([theme.background, theme.surface, theme.accent].indices, id: \.self) { index in
+                let color = [theme.background, theme.surface, theme.accent][index]
+                Circle()
+                    .fill(Color(color.platformColor))
+                    .frame(width: 16, height: 16)
+                    .overlay { Circle().strokeBorder(.primary.opacity(0.2)) }
+            }
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(theme.name)
+                if !detail.isEmpty {
+                    Text(verbatim: detail)
+                        .font(.caption)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .foregroundStyle(Color(themeManager.currentPalette.gameLibraryText))
+            Spacer()
+            if selected {
+                Image(systemName: "checkmark")
+                    .foregroundStyle(RetroTheme.retroBlue)
+                    .accessibilityLabel("Selected")
+            }
+        }
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+    }
+
     private var paletteColumns: [GridItem] {
         #if os(tvOS)
         return Array(repeating: GridItem(.flexible(), spacing: 20), count: 3)
