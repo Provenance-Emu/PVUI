@@ -251,7 +251,8 @@ public class StatusMessageViewModel: ObservableObject {
             .store(in: &cancellables)
 
         // Also track changes through the GameImporter if available
-        Task {
+        Task { [weak self] in
+            guard let self else { return }
             if let gameImporter = await MainActor.run { AppState.shared.gameImporter } as? GameImporter {
                 gameImporter.importQueuePublisher
                     .receive(on: RunLoop.main)

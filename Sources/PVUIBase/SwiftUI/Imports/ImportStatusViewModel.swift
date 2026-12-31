@@ -38,7 +38,8 @@ public class ImportStatusViewModel: ObservableObject {
             .store(in: &cancellables)
         
         // Connect to GameImporter.shared directly
-        Task {
+        Task { [weak self] in
+            guard let self else { return }
             // Get the shared GameImporter instance
             let gameImporter = GameImporter.shared
             
