@@ -14,8 +14,9 @@ import PVSettings
 
 @Suite("ProgrammaticOverlaySupport")
 struct ProgrammaticOverlaySupportTests {
-    @Test("Default mode never automatically chooses a packaged skin", arguments: [SkinMode.off, .selectedOnly, .always])
-    func automaticSkinPolicy(mode: SkinMode) {
+    @Test("Default mode never automatically chooses a packaged skin", arguments: [SkinMode.off, .selectedOnly, .always].indices)
+    func automaticSkinPolicy(index: Int) {
+        let mode = [SkinMode.off, .selectedOnly, .always][index]
         #expect(ProgrammaticOverlaySupport.allowsAutomaticSkin(mode: mode, requiresExplicitSelection: false) == (mode == .always))
         #expect(!ProgrammaticOverlaySupport.allowsAutomaticSkin(mode: mode, requiresExplicitSelection: true))
     }

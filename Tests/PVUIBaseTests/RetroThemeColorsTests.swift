@@ -57,8 +57,9 @@ struct RetroThemeColorsTests {
         #expect(InterfacePaletteUpdate(style: .classic, current: saved) == .unchanged)
     }
 
-    @Test("Every built-in appearance keeps distinct accent roles", arguments: [ProvenanceThemes.dark, .light, .retrowave])
-    func distinctRoles(theme: ProvenanceThemes) {
+    @Test("Every built-in appearance keeps distinct accent roles", arguments: [ProvenanceThemes.dark, .light, .retrowave].indices)
+    func distinctRoles(index: Int) {
+        let theme = [ProvenanceThemes.dark, .light, .retrowave][index]
         let traits = UITraitCollection(userInterfaceStyle: theme == .light ? .light : .dark)
         let palette = theme.palette
         let primary = RetroThemeColors.resolvedColor(.primary, palette: palette, traits: traits)
@@ -69,8 +70,9 @@ struct RetroThemeColorsTests {
         #expect(secondary != tertiary)
     }
 
-    @Test("CGA highlights keep the primary accent hue", arguments: CGAThemes.allCases)
-    func cgaAccentHue(theme: CGAThemes) {
+    @Test("CGA highlights keep the primary accent hue", arguments: CGAThemes.allCases.indices)
+    func cgaAccentHue(index: Int) {
+        let theme = CGAThemes.allCases[index]
         let palette = theme.palette
         let traits = UITraitCollection(userInterfaceStyle: palette.dark ? .dark : .light)
         let primary = RetroThemeColors.resolvedColor(.primary, palette: palette, traits: traits)
@@ -89,8 +91,9 @@ struct RetroThemeColorsTests {
         #expect(brightness(dark) < 0.1)
     }
 
-    @Test("Body text contrasts with the canvas", arguments: [ProvenanceThemes.dark, .light, .retrowave])
-    func textContrast(theme: ProvenanceThemes) {
+    @Test("Body text contrasts with the canvas", arguments: [ProvenanceThemes.dark, .light, .retrowave].indices)
+    func textContrast(index: Int) {
+        let theme = [ProvenanceThemes.dark, .light, .retrowave][index]
         let palette = theme.palette
         let traits = UITraitCollection(userInterfaceStyle: palette.dark ? .dark : .light)
         let canvas = brightness(RetroThemeColors.resolvedColor(.background, palette: palette, traits: traits))
