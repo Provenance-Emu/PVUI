@@ -93,9 +93,6 @@ public struct RetroGameLibraryView: View {
     @State private var webServerURL: String?
     @State private var webDavURL: String?
 
-    // Notification observer for web server status changes
-    @State private var webServerStatusObserver: NSObjectProtocol?
-
     /// Cached games and systems - fetched once and refreshed manually
     /// Using @State instead of @ObservedResults to prevent constant re-renders from CloudKit sync
     @State private var cachedGames: [PVGame] = []
@@ -245,15 +242,6 @@ public struct RetroGameLibraryView: View {
                 await scanAndFixAllLocalFileStatus()
             }
 
-            // Listen for web server status changes via notification instead of polling
-            webServerStatusObserver = NotificationCenter.default.addObserver(
-                forName: .webServerStatusChanged,
-                object: nil,
-                queue: .main
-            ) { [weak viewModel] _ in
-                updateWebServerStatus()
-            }
-
             // Consume any pending search action from LibraryNavigator (cold-launch).
             LibraryNavigator.shared.consumeSearch { query in
                 viewModel.searchText = query
@@ -265,12 +253,8 @@ public struct RetroGameLibraryView: View {
                 viewModel.searchText = query
             }
         }
-        .onDisappear {
-            // Remove notification observer when view disappears
-            if let observer = webServerStatusObserver {
-                NotificationCenter.default.removeObserver(observer)
-                webServerStatusObserver = nil
-            }
+        .onReceive(NotificationCenter.default.publisher(for: .webServerStatusChanged).receive(on: RunLoop.main)) { _ in
+            updateWebServerStatus()
         }
         .onChange(of: viewModel.expandedSections) { _ in
             /// Persist expanded sections to AppStorage when they change
