@@ -129,6 +129,8 @@ public final class RetroLogViewModel: ObservableObject {
             return Color.orange
         case .error:
             return RetroTheme.retroPink
+        @unknown default:
+            return Color.gray
         }
     }
 
