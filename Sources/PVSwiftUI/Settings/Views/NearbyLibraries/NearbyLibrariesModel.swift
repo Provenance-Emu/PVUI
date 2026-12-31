@@ -773,7 +773,7 @@ final class NearbyPeerLibraryModel {
         phase = .loading(.connecting)
         loadTask = Task { [weak self] in
             do {
-                try await continuity.pair { _ in
+                try await continuity.pair { [weak self] _ in
                     guard let self else { throw CancellationError() }
                     return try await self.awaitPIN()
                 }
