@@ -468,6 +468,8 @@ private struct GameContextMenuItems: View {
             do {
                 try await LibraryGameWrite.toggleFavorite.commit(md5: md5)
 #if canImport(PVAppIntents)
+                // The background writer can finish before the next main run loop refresh.
+                RomDatabase.sharedInstance.realm.refresh()
                 WidgetDataWriter.shared.writeFromRealm()
 #endif
             } catch {
@@ -478,10 +480,12 @@ private struct GameContextMenuItems: View {
     }
 
     private func saveArtwork(image: UIImage, forGame game: PVGame) {
+        guard !game.isInvalidated else { return }
+        let title = game.title
+        let md5 = game.md5Hash
         Task {
             do {
                 let uniqueID = UUID().uuidString
-                let md5 = game.md5Hash
                 let key = "artwork_\(md5)_\(uniqueID)"
 
                 // Write image to disk asynchronously
@@ -492,7 +496,7 @@ private struct GameContextMenuItems: View {
                 try await LibraryGameWrite.artwork(key).commit(md5: md5)
 
                 await MainActor.run {
-                    rootDelegate?.showMessage("Artwork has been saved for \(game.title).", title: "Artwork Saved")
+                    rootDelegate?.showMessage("Artwork has been saved for \(title).", title: "Artwork Saved")
                 }
             } catch {
                 await MainActor.run {
@@ -510,6 +514,7 @@ extension GameContextMenuItems {
         Task {
             guard !game.isInvalidated else { return }
             let fileURL = game.file?.url
+            let title = game.title
 
             do {
                 try await LibraryGameWrite.offload(fileURL).commit(md5: game.md5Hash)
@@ -517,11 +522,11 @@ extension GameContextMenuItems {
                 await MainActor.run {
                     // Update local state so the menu reflects the new status if reopened
                     self.isDownloaded = false
-                    rootDelegate?.showMessage("Offloaded \(game.title) from this device. You can re-download it from Cloud later.", title: "Offloaded")
+                    rootDelegate?.showMessage("Offloaded \(title) from this device. You can re-download it from Cloud later.", title: "Offloaded")
                 }
             } catch {
                 await MainActor.run {
-                    rootDelegate?.showMessage("Failed to offload \(game.title): \(error.localizedDescription)", title: "Error")
+                    rootDelegate?.showMessage("Failed to offload \(title): \(error.localizedDescription)", title: "Error")
                 }
             }
         }

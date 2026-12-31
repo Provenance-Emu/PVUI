@@ -1395,10 +1395,13 @@ public struct PagedGameMoreInfoView: View {
 
     /// Save artwork for a game
     private func saveArtwork(image: UIImage, forGame game: PVGame) {
+        guard !game.isInvalidated else { return }
+        let title = game.title
+        let md5 = game.md5Hash
+        let gameID = game.id
         Task {
             do {
                 let uniqueID = UUID().uuidString
-                let md5 = game.md5Hash
                 let key = "artwork_\(md5)_\(uniqueID)"
 
                 // Write image to disk asynchronously
@@ -1413,13 +1416,13 @@ public struct PagedGameMoreInfoView: View {
                     NotificationCenter.default.post(name: .gameLibraryDidUpdate, object: nil)
 
                     // Clear the ArtworkLoader cache for this game to force reload
-                    ArtworkLoader.shared.cancelLoading(for: game.id)
+                    ArtworkLoader.shared.cancelLoading(for: gameID)
 
                     // Update the cache with the new image
                     //                    PVMediaCache.shareInstance().setImage(image, forKey: key)
 
                     // Show success message
-                    viewModel.rootDelegate?.showMessage("Artwork has been saved for \(game.title).", title: "Artwork Saved")
+                    viewModel.rootDelegate?.showMessage("Artwork has been saved for \(title).", title: "Artwork Saved")
 
                     // Reset state variables
                     gameToUpdateCover = nil
