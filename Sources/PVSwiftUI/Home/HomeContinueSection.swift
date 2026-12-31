@@ -883,15 +883,16 @@ struct HomeContinueSection: SwiftUI.View {
     /// Call from `.onAppear` and whenever a setting that affects the query changes.
     private func restartDriverTask() {
         driverTask?.cancel()
-        driverTask = Task.detached(priority: .utility) { [consoleIdentifier] in
-            for await items in dataDriver.stream(consoleIdentifier: consoleIdentifier) {
-                await MainActor.run {
-                    allItems = items
-                    totalSaveStatesCount = items.count
-                    lastAppliedFilteredSignature = 0
-                    updateSaveStateLimit(viewModel.currentLimit)
-                    syncSelectionState()
-                }
+        // The Realm driver already schedules its query on its own queue.
+        let stream = dataDriver.stream(consoleIdentifier: consoleIdentifier)
+        driverTask = Task { @MainActor in
+            for await items in stream {
+                guard !Task.isCancelled else { return }
+                allItems = items
+                totalSaveStatesCount = items.count
+                lastAppliedFilteredSignature = 0
+                updateSaveStateLimit(viewModel.currentLimit)
+                syncSelectionState()
             }
         }
     }

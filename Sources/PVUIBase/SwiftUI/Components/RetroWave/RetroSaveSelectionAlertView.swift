@@ -140,7 +140,7 @@ public class RetroSaveSelectionViewModel: ObservableObject {
         downloadingItemId != nil
     }
 
-    private static let downloadTimeoutSeconds: UInt64 = 60
+    nonisolated private static let downloadTimeoutSeconds: UInt64 = 60
 
     /// Starts downloading a save state using the appropriate cloud syncer.
     /// On success, the completion receives a refreshed item with `isDownloaded = true`.
