@@ -11,6 +11,7 @@
 import Foundation
 import Combine
 import GameController
+import GamepadKit
 import UIKit
 import PVCoreBridge
 import PVSettings
@@ -18,6 +19,7 @@ import PVSettings
 // MARK: - VirtualKeyboardDelegate
 
 /// Receives key-down / key-up events from the virtual keyboard.
+@MainActor
 public protocol VirtualKeyboardDelegate: AnyObject {
     @available(iOS 14.0, *)
     func virtualKeyboard(_ keyboard: VirtualKeyboardViewModel, keyDown keyCode: GCKeyCode)

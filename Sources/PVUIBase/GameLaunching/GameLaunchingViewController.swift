@@ -45,6 +45,7 @@ private final class LaunchFlowState: @unchecked Sendable {
 
  */
 
+@MainActor
 public protocol GameLaunchingViewController: AnyObject {
     func canLoad(_ game: PVGame) async throws
     func load(_ game: PVGame,
@@ -749,7 +750,7 @@ public extension GameLaunchingViewController {
                         items: SmartCoreSelectionItem.items(for: game, cores: cores),
                         showSetDefault: system != nil,
                         onSelect: handleCoreSelect,
-                        onSetDefault: system.map { sys in
+                        onSetDefault: system.map { [weak self] sys in
                             let systemId = sys.identifier
                             return { [weak self] selectedId in
                                 self?.setDefaultCore(identifier: selectedId, forSystemId: systemId)
@@ -976,10 +977,7 @@ extension GameLaunchingViewController where Self: UIViewController {
         @ThreadSafe var saveState = temporaryGame == nil ? saveState : nil
 
         if temporaryGame == nil {
-            Task.detached { [weak self] in
-                guard let game = managedGame.wrappedValue else { return }
-                self?.donateShortcut(forGame: game)
-            }
+            donateShortcut(forGame: requestedGame)
         }
 
         guard !(presentedViewController is PVEmualatorControllerProtocol) else {
@@ -1435,7 +1433,7 @@ extension GameLaunchingViewController where Self: UIViewController {
         emulatorViewController.modalTransitionStyle = .crossDissolve
         emulatorViewController.modalPresentationStyle = .fullScreen
 
-        present(emulatorViewController, animated: true) { () -> Void in
+        present(emulatorViewController, animated: true) { [weak self] in
 
             let systemScreenType = game.system?.screenType ?? .unknown
             emulatorViewController.core.screenType = systemScreenType.objcType
@@ -1448,18 +1446,21 @@ extension GameLaunchingViewController where Self: UIViewController {
 
                 emulatorViewController.gpuViewController.view.isHidden = true
                 _ = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true, block: {[weak self] timer in
-                    guard let self = self else {
-                        timer.invalidate()
-                        return
-                    }
-                    /// Check if the emulator has started
-                    if !emulatorViewController.core.isEmulationPaused {
-                        /// Cancel the timer
-                        timer.invalidate()
-                        /// Create thread safe reference to the save state
-                        Task { @MainActor in
-                            await self.openSaveState(withID: saveStateID)
-                            emulatorViewController.revealHostGPUView()
+                    // UIKit schedules this timer on the main run loop.
+                    MainActor.assumeIsolated {
+                        guard let self = self else {
+                            timer.invalidate()
+                            return
+                        }
+                        /// Check if the emulator has started
+                        if !emulatorViewController.core.isEmulationPaused {
+                            /// Cancel the timer
+                            timer.invalidate()
+                            /// Create thread safe reference to the save state
+                            Task { @MainActor in
+                                await self.openSaveState(withID: saveStateID)
+                                emulatorViewController.revealHostGPUView()
+                            }
                         }
                     }
                 })

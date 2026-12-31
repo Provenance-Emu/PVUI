@@ -17,6 +17,7 @@ import PVFileSystem
 import PVHashing
 #endif
 
+@MainActor
 public protocol PVEmualatorControllerProtocol: AnyObject {
     typealias QuitCompletion = () -> Void
 
