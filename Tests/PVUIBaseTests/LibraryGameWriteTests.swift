@@ -18,6 +18,9 @@ struct LibraryGameWriteTests {
         #expect(game.customArtworkURL == "cover")
         #expect(throws: CocoaError.self) { try LibraryGameWrite.offload(nil).apply(md5: "test-game", in: realm) }
         #expect(game.isDownloaded)
+        try realm.write { game.cloudRecordID = "" }
+        #expect(throws: CocoaError.self) { try LibraryGameWrite.offload(nil).apply(md5: "test-game", in: realm) }
+        #expect(game.isDownloaded)
         try realm.write { game.cloudRecordID = "linked" }
         try LibraryGameWrite.offload(nil).apply(md5: "test-game", in: realm)
         #expect(!game.isDownloaded)

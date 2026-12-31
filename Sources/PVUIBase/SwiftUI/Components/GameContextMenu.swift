@@ -131,7 +131,7 @@ private struct GameContextMenuItems: View {
         // hasBatterySaves is computed asynchronously in .task to avoid calling
         // Paths.batterySavesPath on the main thread (it may block on iCloud-backed storage).
         _hasBatterySaves = State(initialValue: false)
-        _hasCloudRecord = State(initialValue: game.cloudRecordID != nil)
+        _hasCloudRecord = State(initialValue: game.cloudRecordID?.isEmpty == false)
         _isDownloaded = State(initialValue: game.isDownloaded)
     }
 
@@ -528,7 +528,7 @@ extension GameContextMenuItems {
     }
     /// Download a game from CloudKit with progress tracking UI
     func downloadGameFromCloud() {
-        guard !game.isInvalidated, let recordID = game.cloudRecordID else { return }
+        guard !game.isInvalidated, let recordID = game.cloudRecordID, !recordID.isEmpty else { return }
 
         let gameTitle = game.title
         let gameMD5 = game.md5Hash

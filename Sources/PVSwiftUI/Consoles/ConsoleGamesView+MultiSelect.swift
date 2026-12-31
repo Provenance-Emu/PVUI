@@ -194,7 +194,7 @@ extension ConsoleGamesView {
         var hasDownloadable = false
         for md5 in gamesViewModel.selectedGameMD5s {
             guard let game = selectedGame(md5: md5, in: realm) else { continue }
-            if game.cloudRecordID != nil {
+            if game.cloudRecordID?.isEmpty == false {
                 if game.isDownloaded { hasOffloadable = true }
                 else { hasDownloadable = true }
             }
@@ -419,7 +419,7 @@ extension ConsoleGamesView {
 
             for md5 in selectedMD5s {
                 guard let game = selectedGame(md5: md5, in: realm) else { continue }
-                guard game.cloudRecordID != nil, game.isDownloaded else { continue }
+                guard game.cloudRecordID?.isEmpty == false, game.isDownloaded else { continue }
 
                 let title = game.title
                 do {
@@ -459,7 +459,7 @@ extension ConsoleGamesView {
 
         for md5 in selectedMD5s {
             guard let game = selectedGame(md5: md5, in: realm) else { continue }
-            guard let recordID = game.cloudRecordID, !game.isDownloaded else { continue }
+            guard let recordID = game.cloudRecordID, !recordID.isEmpty, !game.isDownloaded else { continue }
             gamesToDownload.append((recordID: recordID, md5: game.md5Hash, title: game.title))
         }
 
