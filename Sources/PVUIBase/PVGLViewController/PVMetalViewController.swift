@@ -475,7 +475,6 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
         // Always set renderDelegate so cores (including PPSSPP) can query their parent view
         emulatorCore.renderDelegate = self
 
-        renderSettings.metalFilterMode = Defaults[.metalFilterMode]
         renderSettings.smoothingMode = Defaults[.imageSmoothingMode]
         renderSettings.dualScreenLCDLook = Defaults[.dualScreenLCDLook]
         renderSettings.scalingMode = effectiveScalingMode()
@@ -487,7 +486,6 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
                     guard let self else { return }
                     let oldScaling = self.renderSettings.scalingMode
                     let oldLCDLook = self.renderSettings.dualScreenLCDLook
-                    self.renderSettings.metalFilterMode = Defaults[.metalFilterMode]
                     self.renderSettings.smoothingMode = Defaults[.imageSmoothingMode]
                     self.renderSettings.dualScreenLCDLook = Defaults[.dualScreenLCDLook]
                     self.renderSettings.scalingMode = self.effectiveScalingMode()

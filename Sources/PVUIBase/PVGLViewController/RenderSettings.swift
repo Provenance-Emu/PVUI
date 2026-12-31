@@ -10,8 +10,6 @@ import PVSettings
 @frozen
 @usableFromInline
 struct RenderSettings: Sendable {
-    var metalFilterMode: MetalFilterModeOption = .none
-
     var smoothingMode: ImageSmoothingMode = .bilinear
     /// `Defaults[.dualScreenLCDLook]`: LCD look on dual-screen (DS skin) layouts.
     var dualScreenLCDLook = false
@@ -19,7 +17,6 @@ struct RenderSettings: Sendable {
     var videoBufferSize: CGSize = .zero
     var videoBufferPixelFormat: GLenum = GLenum(GL_RGB)
     var videoBufferPixelType: GLenum = GLenum(GL_RGB8)
-    var videoBuffer: UnsafeRawPointer? = nil
 
     /// Convenience shim — true when `scalingMode == .nativeResolution`.
     var nativeScaleEnabled: Bool {
