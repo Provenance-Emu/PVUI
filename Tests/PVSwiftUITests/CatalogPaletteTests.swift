@@ -61,6 +61,18 @@ final class CatalogPaletteTests: XCTestCase {
         XCTAssertEqual(Array(updated.prefix(2)), [newTheme, recent])
     }
 
+    func testVisibleDetailsIncludeOnlyChangedValues() {
+        let current = CatalogPalette.kiln.theme
+        var saved = current
+        saved.text = ThemeColor(rgb: 0)
+        XCTAssertEqual(PaletteArchive.detail(for: saved, in: [current]), "Text \(saved.text.hex)")
+        saved = current
+        saved.dark.toggle()
+        XCTAssertEqual(PaletteArchive.detail(for: saved, in: [current]), "Dark")
+        XCTAssertEqual(PaletteArchive.detail(for: current, in: [saved]), "Light")
+        XCTAssertTrue(PaletteArchive.detail(for: saved, in: [CatalogPalette.matcha.theme]).isEmpty)
+    }
+
     func testAccessibleLabelsDistinguishSameNamedRevisions() {
         let first = CatalogPalette.kiln.theme
         var second = first

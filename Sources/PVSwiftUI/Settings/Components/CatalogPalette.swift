@@ -45,11 +45,16 @@ enum PaletteArchive {
         return Array(result.prefix(historyLimit))
     }
 
-    /// Announce only the colors that distinguish identically named revisions.
     static func label(for theme: CustomTheme, in saved: [CustomTheme]) -> String {
+        let differences = detail(for: theme, in: saved)
+        return differences.isEmpty ? theme.name : "\(theme.name), \(differences)"
+    }
+
+    /// Show the same distinguishing values in the row, VoiceOver and the delete confirmation.
+    static func detail(for theme: CustomTheme, in saved: [CustomTheme]) -> String {
         let others = saved.filter { $0.name == theme.name && $0 != theme }
-        guard !others.isEmpty else { return theme.name }
-        var parts = [theme.name]
+        guard !others.isEmpty else { return "" }
+        var parts: [String] = []
         if others.contains(where: { $0.dark != theme.dark }) {
             parts.append(theme.dark ? "Dark" : "Light")
         }

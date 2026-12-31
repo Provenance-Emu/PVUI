@@ -551,7 +551,7 @@ struct ThemeSelectionView: View {
             Button {
                 apply(.custom)
             } label: {
-                editableThemeLabel(customTheme, selected: isActive(.custom))
+                editableThemeLabel(customTheme, selected: isActive(.custom), detail: PaletteArchive.detail(for: customTheme, in: savedPalettes))
             }
             #if os(iOS)
             NavigationLink {
@@ -573,7 +573,7 @@ struct ThemeSelectionView: View {
         }
     }
 
-    private func editableThemeLabel(_ theme: CustomTheme, selected: Bool) -> some View {
+    private func editableThemeLabel(_ theme: CustomTheme, selected: Bool, detail: String = "") -> some View {
         HStack(spacing: 12) {
             ForEach([theme.background, theme.surface, theme.accent].indices, id: \.self) { index in
                 let color = [theme.background, theme.surface, theme.accent][index]
@@ -583,8 +583,16 @@ struct ThemeSelectionView: View {
                     .overlay { Circle().strokeBorder(.primary.opacity(0.2)) }
             }
             .accessibilityHidden(true)
-            Text(theme.name)
-                .foregroundStyle(Color(themeManager.currentPalette.gameLibraryText))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(theme.name)
+                if !detail.isEmpty {
+                    Text(verbatim: detail)
+                        .font(.caption)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .foregroundStyle(Color(themeManager.currentPalette.gameLibraryText))
             Spacer()
             if selected {
                 Image(systemName: "checkmark")
@@ -729,15 +737,19 @@ extension ThemeSelectionView {
         }
     }
 
+    private var paletteRevisions: [CustomTheme] {
+        savedPalettes + [customTheme]
+    }
+
     @ViewBuilder
     private var savedPaletteSection: some View {
         if !savedPalettes.isEmpty {
             ThemeSection(title: "Saved Palettes", titleColor: Color(themeManager.currentPalette.defaultTintColor)) {
                 ForEach(savedPalettes, id: \.self) { theme in
-                    let label = PaletteArchive.label(for: theme, in: savedPalettes)
+                    let label = PaletteArchive.label(for: theme, in: paletteRevisions)
                     HStack {
                         Button { saveCustomTheme(theme) } label: {
-                            editableThemeLabel(theme, selected: false)
+                            editableThemeLabel(theme, selected: false, detail: PaletteArchive.detail(for: theme, in: paletteRevisions))
                         }
                         .catalogButtonStyle()
                         .accessibilityLabel(label)
@@ -754,7 +766,7 @@ extension ThemeSelectionView {
                 get: { pendingRemoval != nil },
                 set: { if !$0 { pendingRemoval = nil } }
             ), presenting: pendingRemoval) { theme in
-                Button("Delete \(PaletteArchive.label(for: theme, in: savedPalettes))", role: .destructive) {
+                Button("Delete \(PaletteArchive.label(for: theme, in: paletteRevisions))", role: .destructive) {
                     savedPalettes.removeAll { $0 == theme }
                 }
             }

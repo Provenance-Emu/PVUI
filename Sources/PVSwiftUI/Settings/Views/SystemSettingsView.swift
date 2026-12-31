@@ -31,7 +31,7 @@ struct SystemSettingsView: View {
             return query.isEmpty || system.name.localizedStandardContains(query) ||
                 system.manufacturer.localizedStandardContains(query) ||
                 cores.contains { $0.projectName.localizedStandardContains(query) } ||
-                system.bioses.contains { $0.descriptionText.localizedStandardContains(query) || $0.expectedFilename.localizedStandardContains(query) }
+                system.BIOSes?.contains { $0.descriptionText.localizedStandardContains(query) || $0.expectedFilename.localizedStandardContains(query) } == true
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 
         EmulatorCatalog(title: "Systems", prompt: "Search systems, cores or BIOS files", searchText: $searchText, resultCount: results.count) {
