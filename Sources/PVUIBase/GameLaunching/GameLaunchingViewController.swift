@@ -178,8 +178,8 @@ public extension GameLaunchingViewController {
         // TODO: This should be moved to PVLibrary
         if FileManager.default.fileExists(atPath: system.biosDirectory.appendingPathComponent("requirements.json").path) {
             let additionalBios = try LibrarySerializer.retrieve(system.biosDirectory.appendingPathComponent("requirements.json"), as: [String:[String:Int]].self)
-            await additionalBios.keys.concurrentForEach({
-                file in
+            // Realm writes and the collected entries belong to the calling actor.
+            for file in additionalBios.keys {
                 if let biosInfo = additionalBios[file],
                    let md5 = biosInfo.keys.first,
                    let size = biosInfo[md5] {
@@ -205,7 +205,7 @@ public extension GameLaunchingViewController {
 
                     entries.append(newBIOS.asDomain())
                 }
-            })
+            }
         }
 
         // Go through each BIOSEntry struct and see if all non-optional BIOS's were found in the BIOS dir
@@ -885,7 +885,7 @@ public extension GameLaunchingViewController {
             // Check in system ROM directory recursively for the file
             let fileManager = FileManager.default
             if let enumerator = fileManager.enumerator(at: systemRomsPath, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]) {
-                for case let fileURL as URL in enumerator {
+                while let fileURL = enumerator.nextObject() as? URL {
                     if fileURL.lastPathComponent.lowercased() == filename.lowercased() {
                         ILOG("[LOCAL FILE CHECK] Found ROM in subdirectory: \(fileURL.path) for game: \(game.title)")
 
@@ -1493,7 +1493,7 @@ extension GameLaunchingViewController where Self: UIViewController {
 
         let saveState : PVSaveState? = await Task {
             for save in saves {
-                if let path = await save.file?.url?.path,
+                if let path = save.file?.url?.path,
                    !foundSave && FileManager.default.fileExists(atPath: path) && save.core?.identifier == core.identifier {
                     foundSave = true
                     return save

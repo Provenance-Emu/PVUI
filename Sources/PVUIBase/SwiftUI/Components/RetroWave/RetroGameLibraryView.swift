@@ -1015,7 +1015,7 @@ extension RetroGameLibraryView {
                 // Build set of local files (fast)
                 var localFiles: [String: URL] = [:]
                 if let enumerator = fileManager.enumerator(at: systemRomsPath, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
-                    for case let fileURL as URL in enumerator {
+                    while let fileURL = enumerator.nextObject() as? URL {
                         var isDir: ObjCBool = false
                         if fileManager.fileExists(atPath: fileURL.path, isDirectory: &isDir), !isDir.boolValue {
                             localFiles[fileURL.lastPathComponent.lowercased()] = fileURL
