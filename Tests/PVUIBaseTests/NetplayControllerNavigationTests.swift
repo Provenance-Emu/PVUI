@@ -1,3 +1,4 @@
+import os
 import SwiftUI
 import XCTest
 @testable import PVUIBase
@@ -6,9 +7,13 @@ import XCTest
 /// tvOS-style layout, what one command does to a screen, and which screen owns the pad.
 @MainActor
 final class NetplayControllerNavigationTests: XCTestCase {
-    private final class Box<Value> {
-        var value: Value
-        init(_ value: Value) { self.value = value }
+    private final class Box<Value: Sendable>: Sendable {
+        private let storage: OSAllocatedUnfairLock<Value>
+        init(_ value: Value) { storage = OSAllocatedUnfairLock(initialState: value) }
+        var value: Value {
+            get { storage.withLock { $0 } }
+            set { storage.withLock { $0 = newValue } }
+        }
         var binding: Binding<Value> { Binding(get: { self.value }, set: { self.value = $0 }) }
     }
 
