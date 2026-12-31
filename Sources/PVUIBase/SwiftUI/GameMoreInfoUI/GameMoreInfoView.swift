@@ -15,6 +15,7 @@ import SafariServices
 import Combine
 
 /// Protocol for observing artwork changes
+@MainActor
 protocol ArtworkObservable: AnyObject {
     var frontArtwork: UIImage? { get }
     var backArtwork: UIImage? { get }
@@ -188,6 +189,7 @@ private struct StarButtonStyle: ButtonStyle {
     }
 }
 
+@MainActor
 class GameMoreInfoViewModel: ObservableObject {
     @Published private var driver: any GameLibraryDriver
     private let gameId: String
@@ -1178,6 +1180,7 @@ struct GameMoreInfoView: View {
 }
 
 // MARK: - Paged Game Info View Model
+@MainActor
 public class PagedGameMoreInfoViewModel: ObservableObject {
     @Published var currentIndex: Int = 0
     @Published var showingWebView: Bool = false

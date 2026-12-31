@@ -149,6 +149,7 @@ class PVSettingsViewModel: ObservableObject {
 
     /// Runs `action` and clears pending state. The alert passes the action it showed:
     /// it clears `pendingLibraryAction` before its buttons run.
+    @MainActor
     func confirmLibraryAction(_ action: LibraryAction) {
         pendingLibraryAction = nil
         switch action {
@@ -164,6 +165,7 @@ class PVSettingsViewModel: ObservableObject {
         }
     }
 
+    @MainActor
     func launchWebServer() {
         menuDelegate?.didTapAddGames()
     }

@@ -13,6 +13,7 @@ import RealmSwift
 
 // MARK: - PVRootDelegate
 
+@MainActor
 public protocol PVRootDelegate: AnyObject {
     func attemptToDelete(game: PVGame, deleteSaves: Bool)
     func showUnderConstructionAlert()

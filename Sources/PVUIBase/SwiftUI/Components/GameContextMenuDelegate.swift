@@ -12,6 +12,7 @@ import RealmSwift
 import PVRealm
 import PVLogging
 
+@MainActor
 public protocol GameContextMenuDelegate {
     func gameContextMenu(_ menu: GameContextMenu, didRequestRenameFor game: PVGame)
     func gameContextMenu(_ menu: GameContextMenu, didRequestChooseCoverFor game: PVGame)

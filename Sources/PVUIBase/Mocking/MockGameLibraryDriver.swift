@@ -2,6 +2,7 @@ import Foundation
 import Combine
 
 /// Protocol for paged game library data source
+@MainActor
 public protocol PagedGameLibraryDataSource {
     /// Get total number of games
     var gameCount: Int { get }
@@ -17,6 +18,7 @@ public protocol PagedGameLibraryDataSource {
 }
 
 /// Protocol for game library data driver
+@MainActor
 public protocol GameLibraryDriver: ObservableObject {
     /// Get a game by ID
     func game(byId id: String) -> (any GameMoreInfoViewModelDataSource)?

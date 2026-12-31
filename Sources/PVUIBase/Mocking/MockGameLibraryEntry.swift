@@ -11,6 +11,7 @@ import UIKit
 import PVRealm
 import PVSystems
 
+@MainActor
 public protocol GameMoreInfoViewModelDataSource: ObservableObject {
     var name: String? { get set }
     var filename: String? { get }
