@@ -131,6 +131,7 @@ struct CatalogDetailButton: ViewModifier {
         .accessibilityHint(hint)
         .alert(Text(verbatim: title), isPresented: $showingDetails) {
             Button("Done", role: .cancel) {}
+                .tint(.blue)
         } message: {
             Text(verbatim: message)
         }

@@ -21,8 +21,19 @@ struct EmulatorCatalogVisibility {
         (!core.disabled || unsupportedCores) && !(isAppStore && core.appStoreDisabled)
     }
 
-    func systems(for core: PVCore) -> [PVSystem] {
-        core.supportedSystems.filter { !(isAppStore && $0.appStoreDisabled) }
+    struct Project {
+        let core: PVCore
+        let systems: [PVSystem]
+    }
+
+    /// App Store projects need at least one visible system, even for a direct name match.
+    func project(for core: PVCore, matching query: String) -> Project? {
+        guard includes(core) else { return nil }
+        let systems: [PVSystem] = core.supportedSystems.filter { !(isAppStore && $0.appStoreDisabled) }
+        guard !isAppStore || !systems.isEmpty else { return nil }
+        guard query.isEmpty || core.projectName.localizedStandardContains(query) ||
+            systems.contains(where: { $0.name.localizedStandardContains(query) }) else { return nil }
+        return Project(core: core, systems: systems)
     }
 }
 
@@ -34,13 +45,10 @@ struct CoreProjectsView: View {
     var body: some View {
         let visibility = EmulatorCatalogVisibility(isAppStore: AppState.shared.isAppStore, unsupportedCores: unsupportedCores)
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let results: [PVCore] = cores.filter { core in
-            visibility.includes(core) && (query.isEmpty || core.projectName.localizedStandardContains(query) ||
-                visibility.systems(for: core).contains { $0.name.localizedStandardContains(query) })
-        }
+        let results: [EmulatorCatalogVisibility.Project] = cores.compactMap { visibility.project(for: $0, matching: query) }
         EmulatorCatalog(title: "Emulator Cores", prompt: "Search cores or systems", searchText: $searchText, resultCount: results.count) {
-            ForEach(results, id: \.identifier) { core in
-                CoreSection(core: core, systems: visibility.systems(for: core))
+            ForEach(results, id: \.core.identifier) { project in
+                CoreSection(core: project.core, systems: project.systems)
             }
         }
     }
