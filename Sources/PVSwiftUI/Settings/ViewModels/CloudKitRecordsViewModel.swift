@@ -482,7 +482,7 @@ public class CloudKitRecordsViewModel: ObservableObject {
                         )
                         totalDeleted += recordIDs.count
 
-                        await MainActor.run {
+                        await MainActor.run { [totalDeleted] in
                             self.loadingProgress = "Deleted \(totalDeleted) \(recordType) records..."
                         }
                     }
@@ -494,7 +494,7 @@ public class CloudKitRecordsViewModel: ObservableObject {
                 }
             } while cursor != nil
 
-            await MainActor.run {
+            await MainActor.run { [totalDeleted] in
                 self.isDeletingRecords = false
                 self.loadingProgress = nil
                 self.successMessage = "Finished: Deleted \(totalDeleted) \(recordType) records"
