@@ -1,15 +1,7 @@
-//
-//  LocalNetworkOnboardingView.swift
-//  PVSwiftUI
-//
-//  One-time iOS retrowave alert that explains why iOS is asking for the
-//  Local Network permission. The system alert from `UILocalNetworkPrivacy`
-//  fires independently when the web server / Bonjour first touches the network;
-//  this overlay just adds context so the user doesn't deny it on reflex.
-//
-//  Skipped entirely on tvOS / macOS (no local-network permission prompt).
-//
+// Shared setup and release notes, presented once the library has finished booting.
 
+import PVOnboarding
+import PVOnboardingCore
 import SwiftUI
 import PVLogging
 import PVSettings
@@ -43,7 +35,7 @@ public enum LocalNetworkOnboarding {
 // MARK: - View modifier
 
 public extension View {
-    /// Attach to the root view. Presents the retrowave onboarding alert once
+    /// Attach to the root view. Presents the setup page once
     /// per install (iOS / Catalyst only) when `bootCompleted` flips true.
     func localNetworkOnboarding(bootCompleted: Bool) -> some View {
         modifier(LocalNetworkOnboardingModifier(bootCompleted: bootCompleted))
@@ -52,32 +44,47 @@ public extension View {
 
 private struct LocalNetworkOnboardingModifier: ViewModifier {
     let bootCompleted: Bool
-    @State private var isPresented = false
+    @State private var session: FlowCoordinator?
 
     func body(content: Content) -> some View {
-        #if os(iOS) || targetEnvironment(macCatalyst)
+        #if os(iOS) || os(tvOS) || targetEnvironment(macCatalyst)
         content
-            // `.task(id:)` fires on initial appearance AND whenever the
-            // dependency value changes. Using `.onChange` here would miss
-            // the case where the view appears after bootup is already
-            // complete (subsequent quick relaunches).
             .task(id: bootCompleted) {
-                guard bootCompleted, LocalNetworkOnboarding.shouldPresent else { return }
-                // Defer slightly so the alert animates in *after* the
-                // boot transition settles and after iOS has had a chance to
-                // surface its own Local Network permission alert.
-                try? await Task.sleep(nanoseconds: 500_000_000)
-                isPresented = true
+                guard bootCompleted, session == nil, FlowEngine.shouldPresentAutomatically(),
+                      !LaunchArgument.screenshotMode.isEnabled else { return }
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                #if os(tvOS)
+                let firstRun = !Defaults[.localNetworkOnboardingShown]
+                #else
+                let firstRun = LocalNetworkOnboarding.shouldPresent
+                #endif
+                let engine = FlowEngine.setup(
+                    steps: [FlowStep(id: "localNetwork", kind: .onboarding)] + WhatsNewLoader.releaseSteps,
+                    prefix: "Provenance.setup", legacyKey: "localNetworkOnboardingShown", hasPriorData: !firstRun)
+                if engine.isPresenting { session = FlowCoordinator(engine) }
             }
-            .retroAlert(
-                "Local Network Access",
-                message: "Provenance just asked iOS for permission to find devices on your local network. This is what powers the in-app Web Uploader and WebDAV server — they let you drag-and-drop ROMs, BIOS files, and save states from another device on the same Wi-Fi.\n\nIf you tapped “Don't Allow”, you can still play games — the file server simply won't be reachable until you re-enable it in Settings → Provenance → Local Network.",
-                isPresented: $isPresented,
-                alertType: .standard
-            ) {
-                RetroAlertButton(title: "Got It", style: .primary) {
-                    LocalNetworkOnboarding.markShown()
-                    isPresented = false
+            .fullScreenCover(isPresented: Binding(
+                get: { session != nil },
+                set: { if !$0 { session = nil } }
+            )) {
+                if let session {
+                    FlowHost(session, onFinish: {
+                        LocalNetworkOnboarding.markShown()
+                        self.session = nil
+                    }) { step, flow in
+                        if step.id == "localNetwork" {
+                            FlowPage(flow, symbol: "wifi", title: "Local Network Access",
+                                     detail: "Allow local network access to transfer games, BIOS files and saves from another device on the same Wi-Fi using Web Uploader or WebDAV.",
+                                     primary: "Got It") {
+                                Label("You can still play games without local network access.", systemImage: "gamecontroller")
+                                #if os(iOS)
+                                Label("Change access in Settings → Provenance → Local Network.", systemImage: "gear")
+                                #endif
+                            }
+                        } else {
+                            WhatsNewLoader.releasePage(step, flow: flow)
+                        }
+                    }
                 }
             }
         #else

@@ -20,6 +20,9 @@
 
 #if canImport(WhatsNewKit)
 import WhatsNewKit
+#endif
+import PVOnboardingCore
+import PVOnboarding
 import SwiftUI
 import PVLogging
 
@@ -86,6 +89,36 @@ public enum WhatsNewLoader {
         }
     }()
 
+    static var releaseSteps: [FlowStep] {
+        var registered = Set<String>()
+        let current = FlowVersion.running
+        let latest = decodedEntries.compactMap { FlowVersion($0.version) }.filter { $0 <= current }.max()
+        return decodedEntries.compactMap { entry in
+            guard let version = FlowVersion(entry.version), registered.insert(entry.version).inserted else { return nil }
+            let seen = NSUbiquitousKeyValueStore.default.string(forKey: "WhatsNewKit." + entry.version) != nil
+            return FlowStep(id: "notes." + entry.version, kind: .whatsNew(version), condition: { context in
+                !seen && (context.previousVersion != nil || version == latest)
+            })
+        }
+    }
+
+    @MainActor @ViewBuilder
+    static func releasePage(_ step: FlowStep, flow: FlowCoordinator) -> some View {
+        if let entry = decodedEntries.first(where: { "notes." + $0.version == step.id }) {
+            FlowPage(flow, symbol: "sparkles", title: entry.title, detail: "Provenance " + entry.version,
+                     onContinue: {
+                         NSUbiquitousKeyValueStore.default.set(entry.version, forKey: "WhatsNewKit." + entry.version)
+                     }) {
+                ForEach(entry.features.indices, id: \.self) { index in
+                    let feature = entry.features[index]
+                    Label(feature.title, systemImage: feature.symbolName).font(.headline)
+                    Text(feature.subtitle)
+                }
+            }
+        }
+    }
+
+    #if canImport(WhatsNewKit)
     public static func loadAll(
         primaryActionBackground: Color = .accentColor,
         primaryActionForeground: Color = .white
@@ -145,5 +178,5 @@ public enum WhatsNewLoader {
             return .accentColor
         }
     }
+    #endif
 }
-#endif

@@ -32,6 +32,7 @@ let package = Package(
             targets: ["PVUIKit", "PVSwiftUI"]),
     ],
     dependencies: [
+        .package(url: "https://github.com/Provenance-Emu/PVOnboarding.git", exact: "1.0.0"),
         // PVProgressHUD is not in a tagged release yet. Move to the next version tag once Provenance-Emu/PVPresentation#1 is released.
         .package(url: "https://github.com/Provenance-Emu/PVPresentation.git", revision: "9f8aa93554df4af98d6dc5fc2fc288a31701741b"),
         .package(url: "https://github.com/Provenance-Emu/PVAppExtensions.git", revision: "1f482e34eb3b6795602268bad207f6b8eeaf0f88"),
@@ -347,6 +348,8 @@ let package = Package(
                 .product(name: "PVLiveContainer", package: "PVJIT"),
                 .product(name: "PVJIT", package: "PVJIT", condition: .when(platforms: [.iOS, .tvOS, .macCatalyst])),
                 .product(name: "JITManager", package: "PVJIT", condition: .when(platforms: [.iOS, .tvOS, .macCatalyst])),
+                .product(name: "PVOnboarding", package: "PVOnboarding"),
+                .product(name: "PVOnboardingCore", package: "PVOnboarding"),
                 .product(name: "WhatsNewKit", package: "whatsnewkit", condition: .when(platforms: [.iOS, .macCatalyst, .visionOS])),
                 .product(name: "SiriusRating", package: "siriusrating-ios", condition: .when(platforms: [.iOS])),
                 .byNameItem(name: "SwipeCellSUI", condition: .when(platforms: [.iOS, .macCatalyst, .watchOS])),
