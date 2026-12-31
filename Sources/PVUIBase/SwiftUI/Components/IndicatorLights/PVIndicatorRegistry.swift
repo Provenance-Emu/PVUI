@@ -34,7 +34,7 @@ import PVLogging
 public final class PVIndicatorRegistry: ObservableObject {
 
     /// Shared singleton instance.
-    public static let shared = PVIndicatorRegistry()
+    public static let shared = PVIndicatorRegistry(notificationCenter: .default)
 
     /// Current states of all registered indicators.
     @Published public private(set) var indicators: [PVIndicatorID: PVIndicatorState] = [:]
@@ -53,17 +53,12 @@ public final class PVIndicatorRegistry: ObservableObject {
     }
 
     private var cancellables = Set<AnyCancellable>()
-    private var jitObserverTokens: [NSObjectProtocol] = []
 
     // MARK: - Initialization
 
-    private init() {
-        setupJITObservers()
+    init(notificationCenter: NotificationCenter) {
+        setupJITObservers(in: notificationCenter)
     }
-
-//    deinit {
-//        removeJITObservers()
-//    }
 
     // MARK: - Public API
 
@@ -111,7 +106,6 @@ public final class PVIndicatorRegistry: ObservableObject {
             triggerPulse(for: .swapMode)
         }
     }
-
 
     /// Removes an indicator from the registry.
     /// - Parameter id: The indicator identifier to remove.
@@ -163,50 +157,50 @@ public final class PVIndicatorRegistry: ObservableObject {
 
     // MARK: - JIT Observation
 
-    private func setupJITObservers() {
+    private func setupJITObservers(in center: NotificationCenter) {
         #if canImport(PVJIT) && os(iOS) && !targetEnvironment(macCatalyst)
-        // Observe JIT acquired notification
-        let acquiredToken = NotificationCenter.default.addObserver(
+        // Both observers use the main queue. Keep delivery synchronous so an older
+        // notification cannot overtake a subsequent refresh of the indicator.
+        let acquiredToken = center.addObserver(
             forName: Notification.Name("org.provenance-emu.provenance.jit-acquired"),
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.updateJIT(.active)
-            ILOG("Indicator: JIT acquired, updated indicator to active")
+            guard let self else { return }
+            MainActor.assumeIsolated {
+                self.updateJIT(.active)
+                ILOG("Indicator: JIT acquired, updated indicator to active")
+            }
         }
-        jitObserverTokens.append(acquiredToken)
+        AnyCancellable { center.removeObserver(acquiredToken) }.store(in: &cancellables)
 
         // Observe JIT failure notification
-        let failureToken = NotificationCenter.default.addObserver(
+        let failureToken = center.addObserver(
             forName: Notification.Name("org.provenance-emu.provenance.jit-altjit-failure"),
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            #if canImport(JITManager)
-            // Check if JIT was actually acquired despite the failure
-            if DOLJitManager.shared.appHasAcquiredJit() {
-                self?.updateJIT(.active)
-            } else {
-                self?.updateJIT(JITContextualPromptManager.showsJITUI ? .failed : .notApplicable)
+            guard let self else { return }
+            MainActor.assumeIsolated {
+                #if canImport(JITManager)
+                // Check if JIT was actually acquired despite the failure
+                if DOLJitManager.shared.appHasAcquiredJit() {
+                    self.updateJIT(.active)
+                } else {
+                    self.updateJIT(JITContextualPromptManager.showsJITUI ? .failed : .notApplicable)
+                }
+                #else
+                self.updateJIT(.failed)
+                WLOG("Indicator: JIT AltJIT failed, JITManager not supported, assuming failure")
+                #endif
+                WLOG("Indicator: JIT AltJIT failed, updated indicator accordingly")
             }
-            #else
-            self?.updateJIT(.failed)
-            WLOG("Indicator: JIT AltJIT failed, JITManager not supported, assuming failure")
-            #endif
-            WLOG("Indicator: JIT AltJIT failed, updated indicator accordingly")
         }
-        jitObserverTokens.append(failureToken)
+        AnyCancellable { center.removeObserver(failureToken) }.store(in: &cancellables)
 
         // Initialize JIT state
         refreshJITState()
         #endif
-    }
-
-    private func removeJITObservers() {
-        jitObserverTokens.forEach { token in
-            NotificationCenter.default.removeObserver(token)
-        }
-        jitObserverTokens.removeAll()
     }
 
     /// Refreshes the JIT state based on current DOLJitManager status.
@@ -234,4 +228,3 @@ public final class PVIndicatorRegistry: ObservableObject {
         #endif
     }
 }
-
