@@ -414,12 +414,12 @@ extension PVEmulatorViewController {
         let connectToken = NotificationCenter.default.addObserver(
             forName: .GCKeyboardDidConnect, object: nil, queue: .main
         ) { [weak self] _ in
-            self?.handleHardwareKeyboardConnected()
+            MainActor.assumeIsolated { self?.handleHardwareKeyboardConnected() }
         }
         let disconnectToken = NotificationCenter.default.addObserver(
             forName: .GCKeyboardDidDisconnect, object: nil, queue: .main
         ) { [weak self] _ in
-            self?.handleHardwareKeyboardDisconnected()
+            MainActor.assumeIsolated { self?.handleHardwareKeyboardDisconnected() }
         }
         hwKeyboardObservers = [connectToken, disconnectToken]
     }
