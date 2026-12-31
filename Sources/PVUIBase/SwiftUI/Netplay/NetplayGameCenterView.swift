@@ -93,6 +93,7 @@ final class NetplayGKMatchCoordinator: NSObject, ObservableObject {
     private let coreIdentifier: String
     private let localGameHash: String
     private var activeMatch: GKMatch?
+    private var startingSession = false
 
     init(gameName: String, coreIdentifier: String, localGameHash: String) {
         self.gameName = gameName
@@ -105,7 +106,8 @@ final class NetplayGKMatchCoordinator: NSObject, ObservableObject {
         match.delegate = nil
         if activeMatch === match { activeMatch = nil }
         connectionError = message
-        isExchangingAddresses = false
+        // A bridge already starting must finish and disconnect before another attempt.
+        isExchangingAddresses = startingSession
     }
 
     func handleMatch(_ match: GKMatch) {
@@ -129,6 +131,37 @@ final class NetplayGKMatchCoordinator: NSObject, ObservableObject {
         // Clients wait for delegate to fire with the host's port data.
     }
 
+    /// Only a successful start belongs to this attempt. A rejected start can mean
+    /// that a different player session already owns the shared manager.
+    func startSession(
+        for match: GKMatch,
+        start: @MainActor () async throws -> Void,
+        finish: @MainActor () throws -> Void = {},
+        disconnect: @MainActor () async -> Void = { await ObservableNetplayManager.shared.disconnect() }
+    ) async throws {
+        guard match.delegate === self, !startingSession else { return }
+        startingSession = true
+        defer {
+            startingSession = false
+            if match.delegate !== self { isExchangingAddresses = false }
+        }
+        try await start()
+        guard match.delegate === self else {
+            await disconnect()
+            return
+        }
+        do {
+            try finish()
+        } catch {
+            await disconnect()
+            throw error
+        }
+        match.delegate = nil
+        activeMatch = nil
+        isExchangingAddresses = false
+        onConnected?()
+    }
+
     // MARK: - Host path
 
     private func startAsHost(match: GKMatch) async {
@@ -141,21 +174,19 @@ final class NetplayGKMatchCoordinator: NSObject, ObservableObject {
             if settings.port == 0 {
                 settings.port = NetplayJoinRequest.defaultPort
             }
-            try await ObservableNetplayManager.shared.host(settings: settings)
-            guard activeMatch === match else { return }
-            let addresses = NetplayLocalAddresses.current()
-            guard !addresses.isEmpty else {
-                throw NetplayError.connectionFailed("This device has no network address to share.")
-            }
-            let info = NetplayJoinInfo(port: settings.port, addresses: addresses)
-            try match.sendData(toAllPlayers: info.encoded(), with: .reliable)
-            ILOG("[GameKit] Sent join info: \(addresses.joined(separator: ", ")) port \(settings.port)")
-            isExchangingAddresses = false
-            onConnected?()
+            try await startSession(for: match, start: {
+                try await ObservableNetplayManager.shared.host(settings: settings)
+            }, finish: {
+                let addresses = NetplayLocalAddresses.current()
+                guard !addresses.isEmpty else {
+                    throw NetplayError.connectionFailed("This device has no network address to share.")
+                }
+                let info = NetplayJoinInfo(port: settings.port, addresses: addresses)
+                try match.sendData(toAllPlayers: info.encoded(), with: .reliable)
+                ILOG("[GameKit] Sent join info: \(addresses.joined(separator: ", ")) port \(settings.port)")
+            })
         } catch {
-            guard activeMatch === match else { return }
-            connectionError = error.localizedDescription
-            isExchangingAddresses = false
+            failMatch(match, message: error.localizedDescription)
             ELOG("[GameKit] Host start error: \(error)")
         }
     }
@@ -184,10 +215,9 @@ final class NetplayGKMatchCoordinator: NSObject, ObservableObject {
                     discoverySource: .manual
                 )
                 do {
-                    try await ObservableNetplayManager.shared.join(room: room, settings: settings)
-                    guard activeMatch === match else { return }
-                    isExchangingAddresses = false
-                    onConnected?()
+                    try await startSession(for: match, start: {
+                        try await ObservableNetplayManager.shared.join(room: room, settings: settings)
+                    })
                     return
                 } catch {
                     WLOG("[GameKit] Couldn't join \(address):\(info.port): \(error.localizedDescription)")
@@ -195,8 +225,7 @@ final class NetplayGKMatchCoordinator: NSObject, ObservableObject {
                 }
             }
             guard activeMatch === match else { return }
-            connectionError = lastError.localizedDescription
-            isExchangingAddresses = false
+            failMatch(match, message: lastError.localizedDescription)
         }
     }
 }
