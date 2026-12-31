@@ -104,6 +104,38 @@ struct EmulatorCatalog<Rows: View>: View {
 }
 
 #if os(tvOS)
+/// Long disclosures need focus stops for scrolling. Select opens the full details at each stop.
+struct CatalogDetailButton: ViewModifier {
+    let title: String
+    let message: String
+    var hint: LocalizedStringKey = "Show details"
+    @State private var showingDetails = false
+
+    func body(content: Content) -> some View {
+        Button {
+            showingDetails = true
+        } label: {
+            HStack(spacing: 16) {
+                content
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "info.circle")
+                    .foregroundStyle(.tint)
+                    .accessibilityHidden(true)
+            }
+            .padding(12)
+            .contentShape(Rectangle())
+        }
+        .catalogButtonStyle()
+        .accessibilityHint(hint)
+        .alert(Text(verbatim: title), isPresented: $showingDetails) {
+            Button("Done", role: .cancel) {}
+        } message: {
+            Text(verbatim: message)
+        }
+    }
+}
+
 private struct CatalogFocusStyle: ViewModifier {
     @Environment(\.appConsoleStyle) private var console
     @ObservedObject private var manager = ThemeManager.shared
@@ -233,7 +265,14 @@ struct CoreSection: View {
                 }
                 .font(.callout)
                 #if os(tvOS)
-                .focusable()
+                .modifier(CatalogDetailButton(
+                    title: system.name,
+                    message: [
+                        system.manufacturer,
+                        system.releaseYear > 0 ? String(system.releaseYear) : "",
+                        system.games.count == 1 ? "1 game" : "\(system.games.count) games"
+                    ].filter { !$0.isEmpty }.joined(separator: " · ")
+                ))
                 #endif
             }
         }

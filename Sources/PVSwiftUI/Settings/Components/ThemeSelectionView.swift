@@ -702,9 +702,17 @@ struct ThemeSelectionView: View {
 }
 
 extension ThemeSelectionView {
+    private var paletteColumns: [GridItem] {
+        #if os(tvOS)
+        return Array(repeating: GridItem(.flexible(), spacing: 20), count: 3)
+        #else
+        return [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 260 : 185), spacing: 12)]
+        #endif
+    }
+
     private var paletteCollection: some View {
         ThemeSection(title: "Color palettes", titleColor: Color(themeManager.currentPalette.defaultTintColor)) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 260 : 185), spacing: 12)], spacing: 12) {
+            LazyVGrid(columns: paletteColumns, spacing: 12) {
                 ForEach(CatalogPalette.allCases) { preset in
                     Button {
                         saveCustomTheme(preset.theme)

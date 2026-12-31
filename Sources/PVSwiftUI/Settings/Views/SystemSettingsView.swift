@@ -83,7 +83,14 @@ private struct SystemSection: View {
                     }
                     .font(.callout)
                     #if os(tvOS)
-                    .focusable()
+                    .modifier(CatalogDetailButton(
+                        title: core.displayName,
+                        message: [
+                            core.isLibretroCore ? "Libretro core" : "Native core",
+                            core.projectVersion.isEmpty ? "" : "Version \(core.projectVersion)",
+                            core.projectURL
+                        ].filter { !$0.isEmpty }.joined(separator: "\n")
+                    ))
                     #endif
                 }
             }
@@ -152,9 +159,11 @@ struct BIOSRow: View {
             } else {
                 Text("Checking…").font(.footnote)
             }
+            #if !os(tvOS)
             Text("\(bios.expectedSize) bytes").font(.caption)
             Text(bios.expectedMD5.uppercased()).font(.caption.monospaced())
                 .fixedSize(horizontal: false, vertical: true)
+            #endif
             #if os(iOS) || os(visionOS)
             if biosStatus != nil, !isMatched {
                 Button {
@@ -169,7 +178,11 @@ struct BIOSRow: View {
             #endif
         }
         #if os(tvOS)
-        .focusable()
+        .modifier(CatalogDetailButton(
+            title: bios.descriptionText,
+            message: "\(bios.expectedFilename)\n\(bios.expectedSize) bytes\n\nMD5\n\(bios.expectedMD5.uppercased())",
+            hint: "Show the expected file size and MD5 checksum"
+        ))
         #endif
         .task {
             biosStatus = (bios as BIOSStatusProvider).status
