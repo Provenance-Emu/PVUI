@@ -40,7 +40,7 @@ extension ConsoleGamesView: GameContextMenuDelegate {
     // MARK: - CloudKit Download Methods
 
     func gameContextMenu(_ menu: GameContextMenu, didRequestDownloadFromCloudFor game: PVGame) {
-        guard !game.isInvalidated, let recordID = game.cloudRecordID else { return }
+        guard !game.isInvalidated, let recordID = game.cloudRecordID, !recordID.isEmpty else { return }
 
         let gameTitle = game.title
         let gameMD5 = game.md5Hash
