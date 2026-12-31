@@ -100,9 +100,19 @@ final class NetplayGKMatchCoordinator: NSObject, ObservableObject {
         self.localGameHash = localGameHash
     }
 
+    func failMatch(_ match: GKMatch, message: String) {
+        guard match.delegate === self else { return }
+        match.delegate = nil
+        if activeMatch === match { activeMatch = nil }
+        connectionError = message
+        isExchangingAddresses = false
+    }
+
     func handleMatch(_ match: GKMatch) {
+        // An early failure can detach the delegate before the sheet finishes dismissing.
+        guard match.delegate === self, activeMatch !== match else { return }
+        activeMatch?.delegate = nil
         activeMatch = match
-        match.delegate = self
         isExchangingAddresses = true
 
         // The player with the lexicographically lower gamePlayerID becomes the host.
@@ -123,6 +133,7 @@ final class NetplayGKMatchCoordinator: NSObject, ObservableObject {
 
     private func startAsHost(match: GKMatch) async {
         do {
+            guard activeMatch === match else { return }
             var settings = NetplaySettings.fromStoredDefaults(roomName: gameName)
             // The other player connects to our addresses directly.
             settings.relayServer = nil
@@ -131,6 +142,7 @@ final class NetplayGKMatchCoordinator: NSObject, ObservableObject {
                 settings.port = NetplayJoinRequest.defaultPort
             }
             try await ObservableNetplayManager.shared.host(settings: settings)
+            guard activeMatch === match else { return }
             let addresses = NetplayLocalAddresses.current()
             guard !addresses.isEmpty else {
                 throw NetplayError.connectionFailed("This device has no network address to share.")
@@ -141,6 +153,7 @@ final class NetplayGKMatchCoordinator: NSObject, ObservableObject {
             isExchangingAddresses = false
             onConnected?()
         } catch {
+            guard activeMatch === match else { return }
             connectionError = error.localizedDescription
             isExchangingAddresses = false
             ELOG("[GameKit] Host start error: \(error)")
@@ -149,7 +162,7 @@ final class NetplayGKMatchCoordinator: NSObject, ObservableObject {
 
     // MARK: - Client path (called from GKMatchDelegate on main thread)
 
-    fileprivate func receiveJoinInfo(_ info: NetplayJoinInfo, from hostPlayer: GKPlayer) {
+    fileprivate func receiveJoinInfo(_ info: NetplayJoinInfo, from hostPlayer: GKPlayer, in match: GKMatch) {
         ILOG("[GameKit] Host \(hostPlayer.displayName) is at \(info.addresses.joined(separator: ", ")) port \(info.port)")
         var settings = NetplaySettings.fromStoredDefaults()
         settings.relayServer = nil
@@ -157,6 +170,7 @@ final class NetplayGKMatchCoordinator: NSObject, ObservableObject {
             // Try each address the host has, same-network ones first.
             var lastError: Error = NetplayError.connectionFailed("The host shared no addresses.")
             for address in info.addresses {
+                guard activeMatch === match else { return }
                 let room = NetplayRoom(
                     hostName: hostPlayer.displayName,
                     gameName: gameName,
@@ -171,6 +185,7 @@ final class NetplayGKMatchCoordinator: NSObject, ObservableObject {
                 )
                 do {
                     try await ObservableNetplayManager.shared.join(room: room, settings: settings)
+                    guard activeMatch === match else { return }
                     isExchangingAddresses = false
                     onConnected?()
                     return
@@ -179,6 +194,7 @@ final class NetplayGKMatchCoordinator: NSObject, ObservableObject {
                     lastError = error
                 }
             }
+            guard activeMatch === match else { return }
             connectionError = lastError.localizedDescription
             isExchangingAddresses = false
         }
@@ -192,13 +208,14 @@ extension NetplayGKMatchCoordinator: GKMatchDelegate {
         guard let info = NetplayJoinInfo.decode(data) else {
             WLOG("[GameKit] Unreadable join info (\(data.count) bytes) from \(player.displayName)")
             Task { @MainActor in
-                self.connectionError = "\(player.displayName) is running a different version of Provenance. Update both devices and try again."
-                self.isExchangingAddresses = false
+                self.failMatch(match, message: "\(player.displayName) is running a different version of Provenance. Update both devices and try again.")
             }
             return
         }
         Task { @MainActor in
-            self.receiveJoinInfo(info, from: player)
+            guard match.delegate === self else { return }
+            self.handleMatch(match)
+            self.receiveJoinInfo(info, from: player, in: match)
         }
     }
 
@@ -207,8 +224,7 @@ extension NetplayGKMatchCoordinator: GKMatchDelegate {
         case .disconnected:
             WLOG("[GameKit] Player '\(player.displayName)' disconnected from match")
             Task { @MainActor in
-                self.connectionError = "\(player.displayName) disconnected"
-                self.isExchangingAddresses = false
+                self.failMatch(match, message: "\(player.displayName) disconnected")
             }
         case .connected:
             ILOG("[GameKit] Player '\(player.displayName)' connected to match")
@@ -223,8 +239,7 @@ extension NetplayGKMatchCoordinator: GKMatchDelegate {
         let message = error?.localizedDescription ?? "Unknown match error"
         ELOG("[GameKit] Match failed: \(message)")
         Task { @MainActor in
-            self.connectionError = message
-            self.isExchangingAddresses = false
+            self.failMatch(match, message: message)
         }
     }
 }
