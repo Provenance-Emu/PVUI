@@ -640,6 +640,7 @@ struct ThemeSelectionView: View {
         }
         #endif
         #if os(tvOS)
+        .catalogToolbarTitle("Theme", color: Color(themeManager.currentPalette.gameLibraryText))
         .focusSection()
         .onExitCommand { dismiss() }
         #endif

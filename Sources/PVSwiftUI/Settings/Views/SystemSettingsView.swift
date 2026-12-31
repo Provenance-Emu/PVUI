@@ -72,7 +72,11 @@ private struct SystemSection: View {
                 ForEach(cores, id: \.identifier) { core in
                     HStack {
                         if core.isLibretroCore {
+                            #if os(tvOS)
+                            LibretroCoreBadge(size: 36)
+                            #else
                             LibretroCoreBadge()
+                            #endif
                         } else {
                             Image(systemName: "cpu").accessibilityHidden(true)
                         }
@@ -150,6 +154,15 @@ struct BIOSRow: View {
         return false
     }
 
+    #if os(tvOS)
+    /// Keep the alert from inserting a hyphen into a long hexadecimal value.
+    private var checksumLines: String {
+        let checksum = bios.expectedMD5.uppercased()
+        guard checksum.count == 32 else { return checksum }
+        return "\(checksum.prefix(16))\n\(checksum.suffix(16))"
+    }
+    #endif
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(bios.descriptionText).font(.callout.bold())
@@ -180,7 +193,7 @@ struct BIOSRow: View {
         #if os(tvOS)
         .modifier(CatalogDetailButton(
             title: bios.descriptionText,
-            message: "\(bios.expectedFilename)\n\(bios.expectedSize) bytes\n\nMD5\n\(bios.expectedMD5.uppercased())",
+            message: "\(bios.expectedFilename)\n\(bios.expectedSize) bytes\n\nMD5\n\(checksumLines)",
             hint: "Show the expected file size and MD5 checksum"
         ))
         #endif

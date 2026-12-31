@@ -82,6 +82,7 @@ struct EmulatorCatalog<Rows: View>: View {
         .background(Color(palette.gameLibraryBackground).ignoresSafeArea())
         #if os(tvOS)
         .tvOSNavigationSupport(title: title)
+        .catalogToolbarTitle(title, color: console?.ink ?? Color(palette.gameLibraryText))
         #else
         .navigationTitle(title)
         #endif
@@ -148,6 +149,20 @@ private struct CatalogFocusStyle: ViewModifier {
 #endif
 
 extension View {
+    #if os(tvOS)
+    /// The default tvOS title dims while focus is in the list, even on dark palettes.
+    func catalogToolbarTitle(_ title: String, color: Color) -> some View {
+        toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(title)
+                    .font(.title2.bold())
+                    .foregroundStyle(color)
+                    .accessibilityAddTraits(.isHeader)
+            }
+        }
+    }
+    #endif
+
     /// Use the catalog tint for remote focus while retaining controller navigation on iOS.
     @ViewBuilder
     func catalogButtonStyle() -> some View {
@@ -168,7 +183,11 @@ struct CatalogEntry<Icon: View, Summary: View, Details: View>: View {
     @ObservedObject private var manager = ThemeManager.shared
     @Environment(\.appConsoleStyle) private var console
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    #if os(tvOS)
+    @ScaledMetric private var iconSize: CGFloat = 72
+    #else
     @ScaledMetric private var iconSize: CGFloat = 44
+    #endif
 
     var body: some View {
         let palette = manager.currentPalette
@@ -223,9 +242,17 @@ struct CoreSection: View {
     var body: some View {
         CatalogEntry {
             if core.isLibretroCore {
+                #if os(tvOS)
+                LibretroCoreBadge(size: 54)
+                #else
                 LibretroCoreBadge(size: 26)
+                #endif
             } else {
+                #if os(tvOS)
+                Image(systemName: "cpu").font(.title3)
+                #else
                 Image(systemName: "cpu").font(.title2)
+                #endif
             }
         } summary: {
             Text(core.projectName).font(.headline)
