@@ -490,14 +490,7 @@ extension PVEmulatorViewController {
             return
         }
 
-        // Log on main thread if needed, but don't block
-        if Thread.isMainThread {
-            ILOG("skins: Starting to add skin view")
-        } else {
-            await MainActor.run {
-                ILOG("skins: Starting to add skin view")
-            }
-        }
+        ILOG("skins: Starting to add skin view")
 
         // Get the GPU view from the gpuViewController
         guard let gameScreenView = gpuViewController.view else {
