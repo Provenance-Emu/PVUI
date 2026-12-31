@@ -172,7 +172,9 @@ enum SentryDiagnostics {
         }
 
         // One performance summary per play session; see `SessionPerformanceReportFeature`.
-        SessionPerformanceReportFeature.reporter = SentrySessionPerformanceReporter.report
+        SessionPerformanceReportFeature.reporter = { summary in
+            SentrySessionPerformanceReporter.report(summary)
+        }
 
         ILOG("SentryDiagnostics: Sentry configured (environment: \(launchPolicy.environment), crashHandler: OFF, metricKit: ON, appHangTracking: \(launchPolicy.shouldTrackAppHangs ? "ON" : "OFF"))")
     }

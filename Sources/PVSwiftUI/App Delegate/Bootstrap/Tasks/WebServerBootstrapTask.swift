@@ -23,12 +23,12 @@ import PVWebServerHost
 /// in `MainView` displays an informational retrowave alert alongside it.
 ///
 /// Depends on `BootstrapKey.logging`. Provides `BootstrapKey.webServer`.
-@MainActor
 struct WebServerBootstrapTask: BootstrapTask {
     var name: String { "WebServer" }
     var dependencies: [String] { [BootstrapKey.logging] }
     var provisions: [String] { [BootstrapKey.webServer] }
 
+    @MainActor
     func execute() async throws {
 #if canImport(PVWebServerHost)
         // Touch the lifecycle service so it self-registers with
