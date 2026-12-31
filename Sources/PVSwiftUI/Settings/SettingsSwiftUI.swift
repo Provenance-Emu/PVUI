@@ -782,6 +782,9 @@ public struct PVSettingsView: View {
         .fontDesign(themeManager.settingsConsoleStyle?.type)
         .tint(Color(themeManager.currentPalette.defaultTintColor))
         .environment(\.colorScheme, themeManager.currentPalette.dark ? .dark : .light)
+        #if os(iOS)
+        .preferredColorScheme(themeManager.currentPalette.dark ? .dark : .light)
+        #endif
         #if os(tvOS)
         .environment(\.settingsSubpageDepth, $settingsSubpageDepth)
         .onChange(of: settingsSubpageDepth) { depth in

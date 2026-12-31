@@ -6,6 +6,9 @@
 //
 
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 import PVThemes
 import PVLibrary
 import PVUIBase
@@ -193,7 +196,7 @@ struct CoreSection: View {
                 Image(systemName: "cpu").font(.title2)
             }
         } summary: {
-            Text(core.displayName).font(.headline)
+            Text(core.projectName).font(.headline)
             Text(systems.count == 1 ? "1 system" : "\(systems.count) systems")
                 .font(.subheadline).opacity(0.8)
             if core.isDeprecated {
@@ -240,8 +243,19 @@ struct CoreSection: View {
 struct CatalogSystemIcon: View {
     let system: PVSystem
 
+    private var icon: Image {
+        #if canImport(UIKit)
+        if let image = UIImage(named: system.iconName, in: PVUIBase.BundleLoader.myBundle, compatibleWith: nil) {
+            return Image(uiImage: image)
+        }
+        return Image(systemName: "gamecontroller")
+        #else
+        return Image(system.iconName, bundle: PVUIBase.BundleLoader.myBundle)
+        #endif
+    }
+
     var body: some View {
-        Image(system.iconName, bundle: PVUIBase.BundleLoader.myBundle)
+        icon
             .renderingMode(.template)
             .resizable()
             .scaledToFit()
