@@ -462,17 +462,18 @@ private struct GameContextMenuItems: View {
 
     // Move heavy operations to background tasks
     private func toggleFavorite() {
-        Task {
-            try RomDatabase.sharedInstance.asyncWriteTransaction {
+        do {
+            try RomDatabase.sharedInstance.writeTransaction {
                 if let thawedGame = game.thaw() {
                     thawedGame.isFavorite.toggle()
                 }
             }
 #if canImport(PVAppIntents)
-            await MainActor.run {
-                WidgetDataWriter.shared.writeFromRealm()
-            }
+            WidgetDataWriter.shared.writeFromRealm()
 #endif
+        } catch {
+            ELOG("Could not update favorite: \(error.localizedDescription)")
+            rootDelegate?.showMessage(error.localizedDescription, title: "Couldn’t Update Favorite")
         }
     }
 
@@ -489,7 +490,7 @@ private struct GameContextMenuItems: View {
                 }.value
 
                 // Update Realm on main thread
-                try await RomDatabase.sharedInstance.asyncWriteTransaction {
+                try RomDatabase.sharedInstance.writeTransaction {
                     if let thawedGame = game.thaw() {
                         thawedGame.customArtworkURL = key
                     }
@@ -521,7 +522,7 @@ extension GameContextMenuItems {
                 }
 
                 // Update Realm to mark as not downloaded and clear PVFile reference
-                try await RomDatabase.sharedInstance.asyncWriteTransaction {
+                try RomDatabase.sharedInstance.writeTransaction {
                     if let thawed = game.thaw() {
                         thawed.isDownloaded = false
                         thawed.file = nil

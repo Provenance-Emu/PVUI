@@ -1407,7 +1407,7 @@ public struct PagedGameMoreInfoView: View {
                 }.value
 
                 // Update Realm on main thread
-                try await RomDatabase.sharedInstance.asyncWriteTransaction {
+                try RomDatabase.sharedInstance.writeTransaction {
                     if let thawedGame = game.thaw() {
                         thawedGame.customArtworkURL = key
                     }

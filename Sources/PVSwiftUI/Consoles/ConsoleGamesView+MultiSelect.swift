@@ -425,7 +425,7 @@ extension ConsoleGamesView {
                     if let url = game.file?.url, FileManager.default.fileExists(atPath: url.path) {
                         try FileManager.default.removeItem(at: url)
                     }
-                    try await RomDatabase.sharedInstance.asyncWriteTransaction {
+                    try RomDatabase.sharedInstance.writeTransaction {
                         if let thawed = game.thaw() {
                             thawed.isDownloaded = false
                             thawed.file = nil
