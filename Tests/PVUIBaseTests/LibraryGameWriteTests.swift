@@ -27,4 +27,24 @@ struct LibraryGameWriteTests {
         try realm.write { realm.delete(game) }
         #expect(throws: CocoaError.self) { try LibraryGameWrite.toggleFavorite.apply(md5: "test-game", in: realm) }
     }
+
+    @Test
+    func failedCommitRestoresTheROMAndSuccessfulCommitLeavesAReplacementAlone() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data([1]).write(to: url)
+        #expect(throws: CocoaError.self) {
+            try LibraryGameWrite.withStagedRemoval(of: url) { detach in
+                try detach()
+                #expect(!FileManager.default.fileExists(atPath: url.path))
+                throw CocoaError(.fileWriteUnknown)
+            }
+        }
+        #expect(try Data(contentsOf: url) == Data([1]))
+        try LibraryGameWrite.withStagedRemoval(of: url) { detach in
+            try detach()
+            try Data([2]).write(to: url)
+        }
+        #expect(try Data(contentsOf: url) == Data([2]))
+    }
 }
