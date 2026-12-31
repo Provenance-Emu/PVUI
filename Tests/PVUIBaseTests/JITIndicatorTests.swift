@@ -1,32 +1,39 @@
 #if os(iOS) && !targetEnvironment(macCatalyst) && canImport(PVJIT)
 import Foundation
-import Testing
+import Combine
+import XCTest
 @testable import PVUIBase
 
-@Suite("JIT indicator notifications")
-@MainActor
-struct JITIndicatorTests {
-    @Test("Acquisition is reflected before notification delivery returns")
-    func acquired() {
+final class JITIndicatorTests: XCTestCase {
+    @MainActor
+    func testAcquisitionUpdatesBeforeNotificationDeliveryReturns() {
         let center = NotificationCenter()
         let registry = PVIndicatorRegistry(notificationCenter: center)
         registry.remove(.jitStatus)
         center.post(name: Notification.Name("org.provenance-emu.provenance.jit-acquired"), object: nil)
-        #expect(registry.state(for: .jitStatus) == PVJITIndicatorState.active.indicatorState)
+        XCTAssertEqual(registry.state(for: .jitStatus), PVJITIndicatorState.active.indicatorState)
     }
 
-    @Test("Failure from a background poster rechecks the current JIT state on main")
-    func failed() async {
+    @MainActor
+    func testBackgroundFailureRechecksJITOnMain() async {
         let center = NotificationCenter()
         let registry = PVIndicatorRegistry(notificationCenter: center)
         let alreadyActive = registry.state(for: .jitStatus) == PVJITIndicatorState.active.indicatorState
         registry.remove(.jitStatus)
-        await Task.detached {
+        let updated = expectation(description: "JIT state published on main")
+        let subscription = registry.$indicators.compactMap { $0[.jitStatus] }.first().sink { _ in
+            XCTAssertTrue(Thread.isMainThread)
+            updated.fulfill()
+        }
+        defer { subscription.cancel() }
+        let poster = Task.detached {
             center.post(name: Notification.Name("org.provenance-emu.provenance.jit-altjit-failure"), object: nil)
-        }.value
+        }
+        defer { poster.cancel() }
+        await fulfillment(of: [updated], timeout: 3)
         let unavailable: PVJITIndicatorState = JITContextualPromptManager.showsJITUI ? .failed : .notApplicable
         let expected: PVJITIndicatorState = alreadyActive ? .active : unavailable
-        #expect(registry.state(for: .jitStatus) == expected.indicatorState)
+        XCTAssertEqual(registry.state(for: .jitStatus), expected.indicatorState)
     }
 }
 #endif
