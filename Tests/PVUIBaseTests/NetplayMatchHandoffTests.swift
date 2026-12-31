@@ -1,5 +1,6 @@
 #if canImport(GameKit) && !os(watchOS)
 import GameKit
+import PVNetplay
 import Testing
 @testable import PVUIBase
 
@@ -51,6 +52,30 @@ struct NetplayMatchHandoffTests {
             #expect(error is Rejected)
         }
         #expect(!disconnected)
+    }
+
+    @Test
+    func secondPacketCanSupplyFallbackWhileAJoinIsPending() async {
+        struct Unreachable: Error {}
+        let coordinator = NetplayGKMatchCoordinator(gameName: "Game", coreIdentifier: "Core", localGameHash: "")
+        let match = GKMatch()
+        match.delegate = coordinator
+        var attempts: [String] = []
+        var connected = false
+        coordinator.onConnected = { connected = true }
+        let first = NetplayJoinInfo(port: 55435, addresses: ["192.0.2.1"])
+        let next = NetplayJoinInfo(port: 55435, addresses: ["192.0.2.2"])
+        await coordinator.receiveJoinInfo(first, from: "Host", in: match) { room, _ in
+            attempts.append(room.hostAddress)
+            if attempts.count == 1 {
+                await coordinator.receiveJoinInfo(next, from: "Host", in: match) { _, _ in
+                    Issue.record("Only the original join loop should start the bridge")
+                }
+                throw Unreachable()
+            }
+        }
+        #expect(connected)
+        #expect(attempts == ["192.0.2.1", "192.0.2.2"])
     }
 }
 #endif

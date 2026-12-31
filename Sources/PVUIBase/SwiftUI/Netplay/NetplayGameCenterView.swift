@@ -94,6 +94,9 @@ final class NetplayGKMatchCoordinator: NSObject, ObservableObject {
     private let localGameHash: String
     private var activeMatch: GKMatch?
     private var startingSession = false
+    private var isHost = false
+    private var joining = false
+    private var pendingRooms: [NetplayRoom] = []
 
     init(gameName: String, coreIdentifier: String, localGameHash: String) {
         self.gameName = gameName
@@ -121,11 +124,11 @@ final class NetplayGKMatchCoordinator: NSObject, ObservableObject {
         let localID = GKLocalPlayer.local.gamePlayerID
         let remoteIDs = match.players.map(\.gamePlayerID)
         let allIDs = ([localID] + remoteIDs).sorted()
-        let iAmHost = allIDs.first == localID
+        isHost = allIDs.first == localID
 
-        ILOG("[GameKit] Match established. isHost=\(iAmHost), players=\(allIDs)")
+        ILOG("[GameKit] Match established. isHost=\(isHost), players=\(allIDs)")
 
-        if iAmHost {
+        if isHost {
             Task { await startAsHost(match: match) }
         }
         // Clients wait for delegate to fire with the host's port data.
@@ -193,40 +196,54 @@ final class NetplayGKMatchCoordinator: NSObject, ObservableObject {
 
     // MARK: - Client path (called from GKMatchDelegate on main thread)
 
-    fileprivate func receiveJoinInfo(_ info: NetplayJoinInfo, from hostPlayer: GKPlayer, in match: GKMatch) {
-        ILOG("[GameKit] Host \(hostPlayer.displayName) is at \(info.addresses.joined(separator: ", ")) port \(info.port)")
+    func receiveJoinInfo(
+        _ info: NetplayJoinInfo,
+        from hostName: String,
+        in match: GKMatch,
+        join: @MainActor (NetplayRoom, NetplaySettings) async throws -> Void = { room, settings in
+            try await ObservableNetplayManager.shared.join(room: room, settings: settings)
+        }
+    ) async {
+        guard match.delegate === self, !isHost else { return }
+        ILOG("[GameKit] Host \(hostName) is at \(info.addresses.joined(separator: ", ")) port \(info.port)")
+        // The bridge can suspend while another packet offers fallback addresses.
+        for address in info.addresses {
+            guard !pendingRooms.contains(where: { $0.hostAddress == address && $0.port == info.port }) else { continue }
+            pendingRooms.append(NetplayRoom(
+                hostName: hostName,
+                gameName: gameName,
+                gameHash: localGameHash,
+                coreIdentifier: coreIdentifier,
+                maxPlayers: 2,
+                currentPlayers: 1,
+                isLAN: false,
+                hostAddress: address,
+                port: info.port,
+                discoverySource: .manual
+            ))
+        }
+        guard !joining else { return }
+        joining = true
+        defer {
+            joining = false
+            pendingRooms.removeAll()
+        }
+
         var settings = NetplaySettings.fromStoredDefaults()
         settings.relayServer = nil
-        Task {
-            // Try each address the host has, same-network ones first.
-            var lastError: Error = NetplayError.connectionFailed("The host shared no addresses.")
-            for address in info.addresses {
-                guard activeMatch === match else { return }
-                let room = NetplayRoom(
-                    hostName: hostPlayer.displayName,
-                    gameName: gameName,
-                    gameHash: localGameHash,
-                    coreIdentifier: coreIdentifier,
-                    maxPlayers: 2,
-                    currentPlayers: 1,
-                    isLAN: false,
-                    hostAddress: address,
-                    port: info.port,
-                    discoverySource: .manual
-                )
-                do {
-                    try await startSession(for: match, start: {
-                        try await ObservableNetplayManager.shared.join(room: room, settings: settings)
-                    })
-                    return
-                } catch {
-                    WLOG("[GameKit] Couldn't join \(address):\(info.port): \(error.localizedDescription)")
-                    lastError = error
-                }
+        var lastError: Error = NetplayError.connectionFailed("The host shared no addresses.")
+        while let room = pendingRooms.first {
+            guard match.delegate === self else { return }
+            do {
+                try await startSession(for: match, start: { try await join(room, settings) })
+                return
+            } catch {
+                WLOG("[GameKit] Couldn't join \(room.hostAddress):\(room.port): \(error.localizedDescription)")
+                lastError = error
+                pendingRooms.removeFirst()
             }
-            guard activeMatch === match else { return }
-            failMatch(match, message: lastError.localizedDescription)
         }
+        failMatch(match, message: lastError.localizedDescription)
     }
 }
 
@@ -244,7 +261,7 @@ extension NetplayGKMatchCoordinator: GKMatchDelegate {
         Task { @MainActor in
             guard match.delegate === self else { return }
             self.handleMatch(match)
-            self.receiveJoinInfo(info, from: player, in: match)
+            await self.receiveJoinInfo(info, from: player.displayName, in: match)
         }
     }
 
