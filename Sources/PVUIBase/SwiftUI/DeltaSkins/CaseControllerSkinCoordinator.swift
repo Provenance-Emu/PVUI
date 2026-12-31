@@ -59,7 +59,7 @@ public final class CaseControllerSkinCoordinator {
             queue: .main
         ) { [weak self] note in
             // queue: .main already delivers on the main thread; no Task hop needed.
-            self?.handleCaseConnect(note)
+            MainActor.assumeIsolated { self?.handleCaseConnect(note) }
         }
         DLOG("CaseControllerSkinCoordinator: started")
     }

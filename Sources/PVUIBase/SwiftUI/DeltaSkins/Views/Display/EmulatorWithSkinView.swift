@@ -602,10 +602,12 @@ struct EmulatorWithSkinView: View {
             object: nil,
             queue: .main
         ) { _ in
-            // An unfolded phone's window decides (see `followExpandedPhoneShape`): the device
-            // can be upright while the window is landscape-shaped.
-            guard AdaptiveWindow.shared.expandedPhoneShape == nil else { return }
-            self.applyOrientation(UIDevice.current.orientation)
+            MainActor.assumeIsolated {
+                // An unfolded phone's window decides (see `followExpandedPhoneShape`): the device
+                // can be upright while the window is landscape-shaped.
+                guard AdaptiveWindow.shared.expandedPhoneShape == nil else { return }
+                self.applyOrientation(UIDevice.current.orientation)
+            }
         }
 #endif
     }
@@ -941,7 +943,7 @@ extension EmulatorWithSkinView {
             let manager = DeltaSkinManager.shared
             var foundSkin: (any DeltaSkinProtocol)?
 
-            func skinSupportsCurrentDevice(_ skin: DeltaSkinProtocol) -> Bool {
+            @Sendable func skinSupportsCurrentDevice(_ skin: DeltaSkinProtocol) -> Bool {
                 SkinDevicePreference.supportsAny(skin, among: currentDevices)
             }
 
@@ -1004,7 +1006,7 @@ extension EmulatorWithSkinView {
                 return
             }
 
-            await MainActor.run {
+            await MainActor.run { [foundSkin] in
                 guard !Task.isCancelled else { return }
                 self.skinLoader.selectedSkin = foundSkin?.renderable
                 self.skinLoader.isLoading = false
