@@ -810,6 +810,14 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
             guard let self = self else { return }
             self.suppressDrawUntilResumeSettled = false
+            // A history draw can be skipped while inactive or during the settle window.
+            // Only GPU completion clears the pending ID, so replay it on the current output.
+            #if os(iOS) || os(tvOS)
+            if self.localBezelOutput?.bezelHistory.pendingID != nil { self.redrawPausedFrame() }
+            #endif
+            #if os(iOS)
+            if self.externalOutput?.bezelHistory.pendingID != nil { self.redrawPausedFrame() }
+            #endif
             ILOG("[FREEZE] resume settle window elapsed — drawing re-enabled", category: .freeze)
         }
     }
