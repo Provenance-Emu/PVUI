@@ -652,7 +652,7 @@ class CloudKitDiagnosticViewModel: ObservableObject {
             }
 
             // Update UI on main thread
-            await MainActor.run {
+            await MainActor.run { [allRecords, counts] in
                 self.records = allRecords
                 self.recordCounts = counts
                 self.isLoading = false
@@ -713,7 +713,7 @@ class CloudKitDiagnosticViewModel: ObservableObject {
             // Refresh records after deletion
             await refreshAllRecords()
 
-            await MainActor.run {
+            await MainActor.run { [totalDeleted] in
                 self.successMessage = "Deleted \(totalDeleted) records from CloudKit"
             }
         } catch {
