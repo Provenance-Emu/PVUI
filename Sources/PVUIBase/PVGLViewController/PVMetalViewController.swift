@@ -810,6 +810,8 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
             guard let self = self else { return }
             self.suppressDrawUntilResumeSettled = false
+            // A paused history draw can be skipped while inactive or during this window.
+            self.redrawPendingBezelFrame()
             ILOG("[FREEZE] resume settle window elapsed — drawing re-enabled", category: .freeze)
         }
     }
@@ -1703,6 +1705,16 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
         commandBuffer.commit()
     }
 
+    /// An interrupted shader may still need the second frame that displays its picture.
+    private func redrawPendingBezelFrame() {
+        #if os(iOS) || os(tvOS)
+        if localBezelOutput?.bezelHistory.pendingID != nil { redrawPausedFrame() }
+        #endif
+        #if os(iOS)
+        if externalOutput?.bezelHistory.pendingID != nil { redrawPausedFrame() }
+        #endif
+    }
+
     private var pausedDrawScheduled = false
     private var drawingPausedFrame = false
 
@@ -2252,6 +2264,7 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
             guard oldValue != isPaused else { return }
             if isPaused {
                 publishPreviewFrame()
+                redrawPendingBezelFrame()
             }
 
             // Log state change for debugging
@@ -2560,7 +2573,7 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
         if dualScreenLayout == nil, let output = localBezelOutput, output.superview === view,
            drawBezel(inputTexture, into: drawable.texture, output: output, emulatorCore: emulatorCore, commandBuffer: commandBuffer) {
             commandBuffer.present(drawable)
-            watchTVFrame(commandBuffer, output: output, screen: "the device")
+            watchTVFrame(commandBuffer, output: output, screen: "the device", historyID: output.bezelHistory.pendingID)
             commandBuffer.commit()
             previousCommandBuffer = commandBuffer
             frameCount += 1
@@ -2860,7 +2873,7 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
 
         if drawBezel(source, into: target, output: output, emulatorCore: emulatorCore, commandBuffer: commandBuffer) {
             commandBuffer.present(drawable)
-            watchTVFrame(commandBuffer, output: output, screen: "the external display")
+            watchTVFrame(commandBuffer, output: output, screen: "the external display", historyID: output.bezelHistory.pendingID)
             commandBuffer.commit()
             return
         }
@@ -2881,20 +2894,33 @@ final class PVMetalViewController: PVGPUViewController, PVRenderDelegate, MTKVie
 
     /// Watches a frame drawn for `output` (the TV on the device, or an external display).
     /// These frames used to be committed unwatched, so a GPU that rejected them did so silently.
-    private func watchTVFrame(_ commandBuffer: MTLCommandBuffer, output: GameExternalOutputView, screen: String) {
+    /// Only bezel draws supply a history ID. A fallback picture cannot seed the shader.
+    private func watchTVFrame(_ commandBuffer: MTLCommandBuffer, output: GameExternalOutputView,
+                              screen: String, historyID: UUID? = nil) {
         commandBuffer.addCompletedHandler { [weak self, weak output] buffer in
-            guard let error = buffer.error else { return }
-            ELOG("GPU error drawing the TV on \(screen): \(error)")
-            let action = TVFrameFailure.action(for: error)
+            let action = buffer.error.map { error in
+                ELOG("GPU error drawing the TV on \(screen): \(error)")
+                return TVFrameFailure.action(for: error)
+            }
+            guard action != nil || historyID != nil else { return }
             DispatchQueue.main.async {
-                self?.handleTVFrameFailure(action, output: output)
+                guard let self else { return }
+                if let action {
+                    // Background timeouts are expected. Keep the pending draw for the
+                    // foreground settle callback without spending a retry or dropping the TV.
+                    guard UIApplication.shared.applicationState == .active else { return }
+                    self.handleTVFrameFailure(action, output: output)
+                }
+                // Playback may have paused or resumed while the buffer was in flight.
+                if let historyID, let output,
+                   output.bezelHistory.needsRedraw(after: historyID, paused: self.needsPausedPresentation, failure: action) {
+                    self.redrawPausedFrame()
+                }
             }
         }
     }
 
     private func handleTVFrameFailure(_ action: TVFrameFailure.Action, output: GameExternalOutputView?) {
-        // Buffers in flight when the app leaves the foreground time out as a matter of course.
-        guard UIApplication.shared.applicationState == .active else { return }
         switch action {
         case .logOnly:
             return

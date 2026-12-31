@@ -18,6 +18,43 @@ import SkinKitBezelsUI
 import SkinKitCore
 import SkinKitUI
 
+/// Phosphor Persistence displays the previous frame. A new chain needs one frame
+/// to populate its history, even when the game is paused on a single texture.
+struct BezelFrameHistory {
+    /// Each new chain gets its own ID, even when reloading the same preset.
+    private(set) var pendingID: UUID?
+    private var seeded = false
+    private var canRetry = true
+
+    init(presetID: String? = nil) {
+        if presetID?.hasSuffix("/phosphor-persistence") == true {
+            pendingID = UUID()
+        }
+    }
+
+    /// Only completed GPU work can supply the previous frame. Retry a recoverable failure
+    /// once per chain, including a failure on the second draw that displays the picture.
+    mutating func needsRedraw(after id: UUID, paused: Bool, failure: TVFrameFailure.Action? = nil) -> Bool {
+        guard id == pendingID else { return false }
+        if let failure {
+            guard failure == .logOnly, canRetry else {
+                pendingID = nil
+                return false
+            }
+            seeded = false
+            canRetry = false
+        } else if seeded {
+            pendingID = nil
+            return false
+        } else {
+            seeded = true
+        }
+        // A live game supplies the next frame itself. Keep the ID until that frame
+        // finishes in case the player pauses between the two submissions.
+        return paused
+    }
+}
+
 /// A Metal-backed view on a second screen. `PVMetalViewController` draws every game frame
 /// into it as well as into the device's own view, so the device's view hierarchy (skins,
 /// viewport frames) is left exactly as it is with no external display.
@@ -38,7 +75,10 @@ final class GameExternalOutputView: UIView {
     /// The TV that takes over once `pendingBezelProcessor` can draw (see `promotePendingBezelIfReady`).
     private var pendingBezelScene: TVBezelScene?
     /// The TV shown or being loaded, and where its tube is.
-    private(set) var bezelScene: TVBezelScene?
+    private(set) var bezelScene: TVBezelScene? {
+        didSet { bezelHistory = BezelFrameHistory(presetID: bezelScene?.presetID) }
+    }
+    var bezelHistory = BezelFrameHistory()
     /// Identifies the TV artwork shown or being loaded, so repeated updates do no work.
     private var bezelKey: String?
     /// The room-light pass layout the shown TV's shader was loaded with
