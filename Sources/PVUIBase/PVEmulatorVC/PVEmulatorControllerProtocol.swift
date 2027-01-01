@@ -101,7 +101,7 @@ public extension PVEmualatorControllerProtocol where Self: UIViewController {
 // MARK: Core
 public extension PVEmualatorControllerProtocol {
 #if os(tvOS)
-    private func storeSaveStateScreenshotForTopShelf(from sourceURL: URL, saveStateID: String) {
+    private nonisolated static func storeSaveStateScreenshotForTopShelf(from sourceURL: URL, saveStateID: String) {
         let fileManager = FileManager.default
         guard fileManager.fileExists(atPath: sourceURL.path),
               let groupURL = fileManager.containerURL(forSecurityApplicationGroupIdentifier: PVAppGroupId) else {
@@ -412,8 +412,8 @@ public extension PVEmualatorControllerProtocol {
 
         #if os(tvOS)
         if let localTopShelfImageURL {
-            Task.detached(priority: .utility) { [self, localTopShelfImageURL] in
-                storeSaveStateScreenshotForTopShelf(from: localTopShelfImageURL, saveStateID: saveStateID)
+            Task.detached(priority: .utility) {
+                Self.storeSaveStateScreenshotForTopShelf(from: localTopShelfImageURL, saveStateID: saveStateID)
             }
         }
         #endif
